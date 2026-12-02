@@ -8,12 +8,14 @@ Design doc: see the "Leveling Route Addon — Design Doc" artifact.
 
 ## Status
 
-Milestone 1 (skeleton and test harness) plus the offline half of milestone 2 (data pipeline):
+Milestones 1–3: skeleton and tests, data pipeline, and zone advice.
 
-- In game: `/lp` prints your character context; `/lp dump [label]` saves it for offline tests;
+- In game: `/lp` prints your character context; `/lp zones` ranks zones by estimated XP per hour
+  (including the trip there); advice to change zones is announced in chat when it changes, with the
+  quests worth finishing first. `/lp dump [label]` saves your context for offline tests;
   `/lp spec arms|fury|prot|auto` overrides spec detection.
-- Pipeline: reads QuestieDB's merged Forever export and writes a load-on-demand data pack.
-- No route planning or UI yet (milestones 3–4).
+- Pipeline: reads QuestieDB's merged Forever export and zone data and writes a load-on-demand data pack.
+- Not yet: step-by-step routing and the on-screen frame (milestone 4).
 
 ## Layout
 
@@ -22,7 +24,8 @@ addon/LevelPath/        the addon (Lua 5.1)
   Core/                 pure: namespace, utilities, event bus, scheduler
   Profiles/             the only code that knows specific classes, factions, races, game versions
   Model/                pure: PlayerContext
-  Planner/              pure: eligibility (more to come); never names a class or faction
+  Planner/              pure: eligibility, geography, quest estimates, zone scoring; never names a class or faction
+  UI/                   pure formatting for chat output
   Adapters/             the only code that calls the WoW API, always through an injected `api` table
   LevelPath.lua         bootstrap
 pipeline/               Python: QuestieDB export -> normalized data -> Lua data pack

@@ -1,17 +1,20 @@
 from levelpath_pipeline.model import (
+    annotate,
     build_dataset,
     faction_mask,
     normalize_spawns,
     quest_available_to_faction,
     select_pack,
+    spawn_center,
 )
 from levelpath_pipeline.questiedb_export import load_export_dir
 from levelpath_pipeline.questxp import load_questxp
+from levelpath_pipeline.zones import load_zones
 
 
 def dataset(questiedb):
     tables = load_export_dir(questiedb / "src/corrections/Forever/combined")
-    return build_dataset(tables, load_questxp(questiedb))
+    return annotate(build_dataset(tables, load_questxp(questiedb)), load_zones(questiedb))
 
 
 def test_faction_masks_match_questiedb():
@@ -71,7 +74,7 @@ def test_faction_availability():
 
 def test_select_pack_filters_faction_and_levels_and_pulls_references(questiedb):
     pack = select_pack(dataset(questiedb), "Horde", (20, 30))
-    assert sorted(pack.quests) == [2, 9002, 9003]  # 867 is level 15, 9001 is Alliance, 9004 is level 32
+    assert sorted(pack.quests) == [2, 9002, 9003, 9007]  # 867 is level 15, 9001 is Alliance, 9004 is level 32
     assert 9100 not in pack.npcs
     assert {12696, 9101, 9200, 9203} <= set(pack.npcs)
     assert 3449 not in pack.npcs
@@ -83,3 +86,32 @@ def test_select_pack_keeps_extra_quests_and_unknown_levels(questiedb):
     pack = select_pack(data, "Horde", (20, 30), extra_quests=[867])
     assert {867, 9004} <= set(pack.quests)
     assert 9300 in pack.objects
+
+
+def test_spawn_center_uses_the_zone_with_most_points():
+    spawns = {17: [[10, 10], [20, 30]], 331: [[50, 50]]}
+    assert spawn_center(spawns) == {"zone": 17, "x": 15.0, "y": 20.0}
+    assert spawn_center({380: [[1, 1]]}, parent=lambda z: 17) == {"zone": 17, "x": 1.0, "y": 1.0}
+    assert spawn_center({}) is None
+
+
+def test_annotate_assigns_quest_zones(questiedb):
+    data = dataset(questiedb)
+    assert data.quests[9002]["zoneId"] == 17  # from zoneOrSort
+    assert data.quests[2]["zoneId"] == 331
+    assert data.quests[9004]["zoneId"] == 17  # no zoneOrSort: from the starting object's spawns
+    assert data.npcs[9101]["center"] == {"zone": 17, "x": 45.0, "y": 40.0}  # sub-zone 380 -> The Barrens
+    assert data.quests[9002]["inInstance"] is False
+    assert data.quests[9007]["inInstance"] is True  # Wailing Caverns
+
+
+def test_annotate_builds_the_zone_table(questiedb):
+    zones = dataset(questiedb).zones
+    assert zones[17] == {"id": 17, "uiMapId": 1413, "name": "The Barrens", "instance": False}
+    assert zones[718]["instance"] is True
+    assert 380 not in zones  # sub-zones are folded into their parent
+
+
+def test_select_pack_keeps_only_used_zones(questiedb):
+    pack = select_pack(dataset(questiedb), "Horde", (20, 30))
+    assert set(pack.zones) == {17, 331, 718}

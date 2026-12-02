@@ -20,7 +20,7 @@ def test_end_to_end_build(questiedb, tmp_path, capsys):
     pack = out / "LevelPath_Data_Horde"
     assert (pack / "LevelPath_Data_Horde.toc").exists()
     meta = (pack / "Meta.lua").read_text()
-    assert "counts={npcs=" in meta and "quests=3" in meta
+    assert "counts={npcs=" in meta and "quests=4" in meta and "zones=3" in meta
     assert "authoredCorrections=true" in meta
     assert "wrote" in capsys.readouterr().out
 

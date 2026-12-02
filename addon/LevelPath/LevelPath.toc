@@ -23,12 +23,21 @@ Profiles\Version\Forever.lua
 
 # Model and planner: pure Lua, no WoW API, no class or faction names.
 Model\Context.lua
+Model\World.lua
 Planner\Eligibility.lua
+Planner\Geography.lua
+Planner\QuestEstimate.lua
+Planner\ZoneScorer.lua
+
+# Presentation helpers: pure formatting.
+UI\ZoneReport.lua
 
 # Adapters: the only code that calls the WoW API (through an injected api table).
 Adapters\Store.lua
 Adapters\ContextReader.lua
 Adapters\WowEvents.lua
+Adapters\DataPack.lua
+Adapters\Geometry.lua
 
 # Bootstrap: wires everything up in the game.
 LevelPath.lua

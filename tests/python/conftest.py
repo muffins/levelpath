@@ -38,13 +38,16 @@ QUEST_ROWS = {
     9003: '{"Other Branch",{{9101}},{{9101}},24,26,0,nil,{"Kill 10 others."},nil,nil,nil,nil,nil,nil,nil,{9002},17}',
     # Quest started by an object and finished at an NPC with no spawns.
     9004: '{"Odd Stone",{nil,{9300}},{{9102}},30,32,0}',
+    # Dungeon quest (zoneOrSort = Wailing Caverns).
+    9007: '{"Deep Trouble",{{9101}},{{9101}},22,24,0,nil,{"Go deep."},nil,nil,nil,nil,nil,nil,nil,nil,718}',
 }
 NPC_ROWS = {
     3449: '{"Darsok Swiftdagger",nil,nil,19,19,0,{[17]={{51.94,30.31}}},nil,17,{867},{867},nil,"H"}',
     12696: '{"Senani Thunderheart",nil,nil,40,40,0,{[331]={{12.17,34.47}}},nil,331,nil,{2},nil,"H"}',
     5064: '{"Witchwing Slayer",nil,nil,14,15,0,{[17]={{43.5,24.1},{44.0,25.0,1}}},nil,17}',
     9100: '{"Alliance Giver",nil,nil,30,30,0,{[1519]={{50,50}}},nil,1519,{9001},{9001},nil,"A"}',
-    9101: '{"Horde Giver",nil,nil,30,30,0,{[17]={{45,40}}},nil,17,{9002,9003},{9002,9003},nil,"H"}',
+    # Spawns in a sub-zone (380, The Crossroads) so parent-zone mapping is exercised.
+    9101: '{"Horde Giver",nil,nil,30,30,0,{[380]={{45,40}}},nil,17,{9002,9003,9007},{9002,9003,9007},nil,"H"}',
     9102: '{"Lost Hermit",nil,nil,30,30,0,nil,nil,17,nil,{9004},nil,"H"}',
     9200: '{"Bristleback",nil,nil,24,25,0,{[17]={{40,60},{41,61}}},nil,17}',
     9203: '{"Totem Base",nil,nil,24,24,0,{[17]={{42,62}}},nil,17}',
@@ -58,6 +61,35 @@ QuestXP.db = {
   [2] = {30, 2450}, -- Classic: 30: 2450->2450
   [867] = {15, 1050}, -- Classic: 15
   [9002] = {26, 1650},
+}
+"""
+ZONES_AREA_TO_UIMAP = """local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+
+ZoneDB.private.areaIdToUiMapIdOverride = [[return {
+    [0] = 0, -- Existing fail-safe
+    [17] = 1413, -- override wins
+}]]
+
+ZoneDB.private.areaIdToUiMapId = [[return {
+    [17] = 9999, -- The Barrens
+    [331] = 1440, -- Ashenvale
+    [400] = 1441, -- Thousand Needles
+    [718] = 279, -- Referenced dungeon area 718
+    [1519] = 1453, -- Stormwind City
+}]]
+"""
+ZONES_SUBZONES = """local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
+ZoneDB.private.subZoneToParentZoneOverride = [[return {
+    [381] = 380, -- nested sub-zone -> The Crossroads
+}]]
+
+ZoneDB.private.subZoneToParentZone = [[return {
+    [380] = 17, -- The Crossroads -> The Barrens
+}]]
+"""
+ZONES_DUNGEONS = """local dungeons = {
+    [491] = {"Razorfen Kraul",{1717},17,{{17, 42.9, 90.2}}}, -- quests are 1717
+    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},
 }
 """
 QUESTXP_TRACES = """QuestXP.db[9003] = {26, 1700}
@@ -91,6 +123,11 @@ def make_questiedb(root: Path, quest_rows=None, authored=True) -> Path:
     xp.mkdir(parents=True)
     (xp / "xpDB-classic.lua").write_text(QUESTXP_CLASSIC, encoding="utf-8")
     (xp / "xpDB-traces.lua").write_text(QUESTXP_TRACES, encoding="utf-8")
+    zones = root / "support" / "Forever" / "Zones"
+    zones.mkdir(parents=True)
+    (zones / "areaIdToUiMapId.lua").write_text(ZONES_AREA_TO_UIMAP, encoding="utf-8")
+    (zones / "subZoneToParentZone.lua").write_text(ZONES_SUBZONES, encoding="utf-8")
+    (zones / "dungeons.lua").write_text(ZONES_DUNGEONS, encoding="utf-8")
     return root
 
 
