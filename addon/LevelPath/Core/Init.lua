@@ -3,4 +3,4 @@
 local addonName, LP = ...
 
 LP.name = addonName or "LevelPath"
-LP.version = "0.1.0"
+LP.version = "0.4.0"

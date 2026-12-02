@@ -56,6 +56,13 @@ cannot find the compiler.
 
 ## Install into the game
 
+**From a release (any OS, no tools needed):** download `LevelPath-<version>.zip` from the repo's
+Releases page and extract it into the AddOns folder below; it creates `LevelPath` and
+`LevelPath_Data_Horde`. Restart the game. Releases are built by the `package` workflow whenever a
+`v*` tag is pushed (or run it by hand from the Actions tab), from the QuestieDB commit in `questiedb.ref`.
+
+**From this repo:**
+
 ```sh
 python tools/deploy.py --dry-run   # show what would be copied
 python tools/deploy.py             # copy addon/LevelPath* and build/addon/LevelPath* into AddOns
@@ -68,6 +75,7 @@ variable, then the default:
 - Linux (Steam/Proton): `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`
 
 Deploy only writes folders named `LevelPath*` and never touches other addons.
+`python tools/package.py` builds the same zip locally into `dist/`.
 
 ## Building a data pack
 
