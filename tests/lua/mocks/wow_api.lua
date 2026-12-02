@@ -135,13 +135,47 @@ function M.new(overrides)
     end
   end
 
-  function api.CreateFrame(kind, name)
-    local frame = { kind = kind, name = name, events = {}, scripts = {} }
-    function frame:RegisterEvent(event) self.events[event] = true end
-    function frame:SetScript(script, fn) self.scripts[script] = fn end
+  -- Widgets record what the code does to them; methods the tests do not care about are no-ops.
+  local noop = function() end
+  local function widget(kind, name)
+    local w = { kind = kind, name = name, events = {}, scripts = {}, shown = true, children = {} }
+    function w:RegisterEvent(event) self.events[event] = true end
+    function w:SetScript(script, fn) self.scripts[script] = fn end
+    function w:GetScript(script) return self.scripts[script] end
+    function w:Show() self.shown = true end
+    function w:Hide() self.shown = false end
+    function w:IsShown() return self.shown end
+    function w:SetText(text) self.text = text end
+    function w:GetText() return self.text end
+    function w:SetRotation(r) self.rotation = r end
+    function w:SetPoint(...) self.point = { ... } end
+    function w:GetPoint() return unpack(self.point or {}) end
+    function w:CreateFontString(childName)
+      local fs = widget("FontString", childName)
+      self.children[#self.children + 1] = fs
+      return fs
+    end
+    function w:CreateTexture(childName)
+      local tx = widget("Texture", childName)
+      self.children[#self.children + 1] = tx
+      return tx
+    end
+    function w:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
+    return setmetatable(w, { __index = function() return noop end })
+  end
+  api.UIParent = widget("Frame", "UIParent")
+
+  function api.CreateFrame(kind, name, parent)
+    local frame = widget(kind, name)
+    frame.parent = parent
+    if parent and parent.children then
+      parent.children[#parent.children + 1] = frame
+    end
     api.frames[#api.frames + 1] = frame
     return frame
   end
+
+  function api.GetPlayerFacing() return char.facing or 0 end
 
   ---Fire a game event through every frame registered for it.
   function api.fire(event, ...)

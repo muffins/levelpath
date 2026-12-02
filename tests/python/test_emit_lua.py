@@ -52,7 +52,7 @@ def test_render_pack_layout_and_toc():
     assert "## Interface: 16001" in toc
     assert "## LoadOnDemand: 1" in toc
     assert toc.index("Meta.lua") < toc.index("Quests_001.lua")
-    assert 'counts={npcs=1,objects=0,quests=3,zones=0}' in files["Meta.lua"]
+    assert 'counts={items=0,npcs=1,objects=0,quests=3,zones=0}' in files["Meta.lua"]
 
 
 def test_rows_are_split_into_chunks(monkeypatch):

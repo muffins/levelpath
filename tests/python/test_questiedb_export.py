@@ -58,7 +58,7 @@ def test_reports_bad_row_literals():
 
 def test_load_export_dir(questiedb):
     tables = load_export_dir(questiedb / "src/corrections/Forever/combined")
-    assert set(tables) == {"quest", "npc", "object"}
+    assert set(tables) == {"quest", "npc", "object", "item"}
     assert tables["npc"].rows[3449]["friendlyToFaction"] == "H"
 
 

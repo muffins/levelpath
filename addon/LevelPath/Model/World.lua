@@ -1,7 +1,8 @@
 -- World: the static game data the planner reads, assembled from a data pack plus zone geometry
 -- measured in game. Pure Lua: no WoW API.
 --
---   world.quests[id], world.npcs[id], world.objects[id], world.zones[areaId]   (from the data pack)
+--   world.quests[id], world.npcs[id], world.objects[id], world.zones[areaId],
+--   world.items[id] = {name}                                                   (from the data pack)
 --   world.geometry[areaId] = {continent, ox, oy, ux, uy, vx, vy}               (yards; Adapters/Geometry.lua)
 --   world.zoneByUiMap[uiMapId] = areaId                                        (derived here)
 --   world.questIds = sorted list of quest IDs                                  (derived here)
@@ -19,6 +20,7 @@ function World.New(pack, geometry)
     npcs = pack.npcs or {},
     objects = pack.objects or {},
     zones = pack.zones or {},
+    items = pack.items or {},
     meta = pack.meta or {},
     geometry = geometry or {},
     zoneByUiMap = {},

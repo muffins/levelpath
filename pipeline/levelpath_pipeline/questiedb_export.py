@@ -123,7 +123,7 @@ def _name_row(values, fields: dict[int, str], fail) -> dict[str, object]:
     return named
 
 
-def load_export_dir(export_dir: Path, entities=("quest", "npc", "object")) -> dict[str, EntityTable]:
+def load_export_dir(export_dir: Path, entities=("quest", "npc", "object", "item")) -> dict[str, EntityTable]:
     """Load the named entity files from an export folder."""
     tables = {}
     for entity in entities:
