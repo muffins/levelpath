@@ -15,8 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import emit_lua, questiedb_export, questxp
-from .model import FACTION_RACES, build_dataset, select_pack
+from . import emit_lua, questiedb_export, questxp, zones
+from .model import FACTION_RACES, annotate, build_dataset, select_pack
 from .validate import ERROR, errors, validate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -68,7 +68,7 @@ def build(args) -> int:
         print("warning: export excludes QuestieDB's authored Forever corrections; "
               "re-run the exporter with --include-authored", file=sys.stderr)
     xp = questxp.load_questxp(questiedb)
-    data = build_dataset(tables, xp)
+    data = annotate(build_dataset(tables, xp), zones.load_zones(questiedb))
     pack = select_pack(data, args.faction, args.levels)
 
     issues = validate(pack)
@@ -88,7 +88,8 @@ def build(args) -> int:
         "source": {"questiedb": git_revision(questiedb), "authoredCorrections": tables["quest"].authored_included},
     }
     folder = emit_lua.write_pack(Path(args.out), pack, args.faction, meta)
-    print(f"wrote {folder}: {len(pack.quests)} quests, {len(pack.npcs)} NPCs, {len(pack.objects)} objects")
+    print(f"wrote {folder}: {len(pack.quests)} quests, {len(pack.npcs)} NPCs, {len(pack.objects)} objects, "
+          f"{len(pack.zones)} zones")
     return 0
 
 

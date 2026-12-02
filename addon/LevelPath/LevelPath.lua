@@ -7,6 +7,7 @@ local GAME_EVENTS = {
   "QUEST_TURNED_IN",
   "QUEST_ACCEPTED",
   "QUEST_REMOVED",
+  "ZONE_CHANGED_NEW_AREA",
 }
 
 -- Wait this long after the last relevant event before re-reading the character, so a burst of
@@ -35,6 +36,78 @@ function LP.Refresh(reason)
   return result
 end
 
+---Load the data pack and measure zone geometry once. Returns the world or nil (reason in rt.worldError).
+function LP.EnsureWorld(ctx)
+  local rt = LP.runtime
+  if rt.world then
+    return rt.world
+  end
+  local pack, reason = LP.DataPack.Load(rt.api, ctx.faction)
+  if not pack then
+    rt.worldError = reason
+    return nil
+  end
+  rt.worldError = nil
+  rt.world = LP.World.New(pack, LP.Geometry.Measure(rt.api, pack.zones or {}))
+  return rt.world
+end
+
+function LP.ProfilesFor(ctx)
+  return {
+    class = LP.Profiles.Resolve("class", ctx.classToken),
+    version = LP.Profiles.Get("version", ctx.version) or LP.Profiles.Get("version", "classic"),
+  }
+end
+
+---Rank zones in the background (spread over frames) and announce advice when it changes.
+function LP.PlanZones(ctx)
+  local rt = LP.runtime
+  local world = LP.EnsureWorld(ctx)
+  if not world then
+    return false
+  end
+  local profiles = LP.ProfilesFor(ctx)
+  rt.scheduler:Run("zones", function(checkpoint)
+    local ranking, byZone = LP.ZoneScorer.Rank(ctx, world, profiles, { checkpoint = checkpoint })
+    return { ranking = ranking, byZone = byZone }
+  end, function(result)
+    local currentZone = LP.World.ZoneForMap(world, ctx.mapId)
+    local advice = LP.ZoneScorer.Advise(result.ranking, result.byZone, currentZone)
+    rt.zones = { ranking = result.ranking, advice = advice, currentZone = currentZone, ctx = ctx }
+    local key = LP.ZoneReport.AdviceKey(advice)
+    if key ~= rt.lastAdviceKey then
+      rt.lastAdviceKey = key
+      local line = LP.ZoneReport.AdviceLine(advice, world)
+      if line then
+        out(rt.api, line)
+      end
+    end
+    rt.bus:Emit("LP_ZONES_UPDATED", rt.zones)
+  end)
+  return true
+end
+
+local function printZones(api)
+  local rt = LP.runtime
+  if rt.worldError then
+    out(api, "no quest data: " .. LP.DataPack.Name(rt.ctx and rt.ctx.faction or "?") .. " could not be loaded ("
+      .. rt.worldError .. "). Build it with the pipeline and deploy it.")
+    return
+  end
+  if not rt.zones then
+    out(api, "still planning; try again in a moment.")
+    return
+  end
+  out(api, "best zones for you right now:")
+  for _, line in ipairs(LP.ZoneReport.Lines(rt.zones.ranking, rt.world, rt.zones.currentZone, 5)) do
+    api.print("  " .. line)
+  end
+  local advice = LP.ZoneReport.AdviceLine(rt.zones.advice, rt.world)
+  if advice then
+    api.print("  " .. advice)
+  end
+end
+
 local function handleSlash(api, input)
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
@@ -45,6 +118,8 @@ local function handleSlash(api, input)
     if ctx then
       out(api, LP.Context.Summary(ctx))
     end
+  elseif cmd == "zones" then
+    printZones(api)
   elseif cmd == "dump" then
     local ctx = LP.Refresh("dump")
     if ctx then
@@ -66,7 +141,7 @@ local function handleSlash(api, input)
     end
     LP.Refresh("spec")
   else
-    out(api, "commands: /lp (status), /lp dump [label], /lp spec arms|fury|prot|auto")
+    out(api, "commands: /lp (status), /lp zones, /lp dump [label], /lp spec arms|fury|prot|auto")
   end
 end
 
@@ -90,9 +165,13 @@ function LP.Boot(api)
       end)
     end
   end
-  for _, event in ipairs({ "PLAYER_LEVEL_UP", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED" }) do
+  for _, event in ipairs({ "PLAYER_LEVEL_UP", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED",
+    "ZONE_CHANGED_NEW_AREA" }) do
     bus:On(event, refreshSoon(event))
   end
+  bus:On("LP_CONTEXT_UPDATED", function(ctx)
+    LP.PlanZones(ctx)
+  end)
 
   LP.WowEvents.Bind(api, bus, GAME_EVENTS, function()
     scheduler:Tick()

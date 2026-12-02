@@ -152,6 +152,56 @@ class Dataset:
     quests: dict[int, dict] = field(default_factory=dict)
     npcs: dict[int, dict] = field(default_factory=dict)
     objects: dict[int, dict] = field(default_factory=dict)
+    zones: dict[int, dict] = field(default_factory=dict)
+
+
+def spawn_center(spawns: dict[int, list[list[float]]], parent=lambda z: z) -> dict | None:
+    """Centroid of the zone with the most spawn points, as {zone, x, y} (zone mapped to its parent).
+
+    Points are in that zone's map percent, so the centroid is only taken within one zone.
+    """
+    if not spawns:
+        return None
+    zone, points = max(spawns.items(), key=lambda item: (len(item[1]), -item[0]))
+    x = sum(p[0] for p in points) / len(points)
+    y = sum(p[1] for p in points) / len(points)
+    return {"zone": parent(zone), "x": round(x, 2), "y": round(y, 2)}
+
+
+def annotate(data: Dataset, zones) -> Dataset:
+    """Add spawn centers, each quest's zone, and the zones table. `zones` is a zones.ZoneData.
+
+    A quest's zone is its zoneOrSort when that is a zone (> 0); class and profession quests use a
+    negative sort instead, so those fall back to where the quest giver stands.
+    """
+    for entity in list(data.npcs.values()) + list(data.objects.values()):
+        entity["center"] = spawn_center(entity["spawns"], zones.parent)
+
+    def center_zone(kind: str, ids: list[int]) -> int:
+        table = data.npcs if kind == "npc" else data.objects
+        for i in ids:
+            center = table.get(i, {}).get("center")
+            if center:
+                return center["zone"]
+        return 0
+
+    for quest in data.quests.values():
+        sort = quest.get("zoneOrSort") or 0
+        zone = zones.parent(sort) if sort > 0 else 0
+        zone = (zone or center_zone("npc", quest["startNpcs"]) or center_zone("object", quest["startObjects"])
+                or center_zone("npc", quest["endNpcs"]))
+        quest["zoneId"] = zone
+        quest["inInstance"] = bool(sort > 0 and zones.is_instance(sort)) or bool(zone and zones.is_instance(zone))
+
+    used = {q["zoneId"] for q in data.quests.values() if q["zoneId"]}
+    for entity in list(data.npcs.values()) + list(data.objects.values()):
+        if entity.get("center"):
+            used.add(entity["center"]["zone"])
+    data.zones = {
+        z: {"id": z, "uiMapId": zones.ui_map.get(z, 0), "name": zones.names.get(z), "instance": zones.is_instance(z)}
+        for z in sorted(used)
+    }
+    return data
 
 
 def build_dataset(tables: Mapping, questxp: Mapping[int, tuple[int, int]]) -> Dataset:
@@ -200,8 +250,13 @@ def select_pack(
     for quest in quests.values():
         npc_ids.update(quest["startNpcs"], quest["endNpcs"], quest["killNpcs"], quest["killCreditNpcs"])
         object_ids.update(quest["startObjects"], quest["endObjects"], quest["useObjects"])
+    npcs = {i: data.npcs[i] for i in sorted(npc_ids) if i in data.npcs}
+    objects = {i: data.objects[i] for i in sorted(object_ids) if i in data.objects}
+    used_zones = {q.get("zoneId") for q in quests.values()}
+    used_zones |= {e["center"]["zone"] for e in list(npcs.values()) + list(objects.values()) if e.get("center")}
     return Dataset(
         quests=quests,
-        npcs={i: data.npcs[i] for i in sorted(npc_ids) if i in data.npcs},
-        objects={i: data.objects[i] for i in sorted(object_ids) if i in data.objects},
+        npcs=npcs,
+        objects=objects,
+        zones={z: data.zones[z] for z in sorted(z for z in used_zones if z) if z in data.zones},
     )
