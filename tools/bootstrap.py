@@ -1,7 +1,7 @@
 """Install the development toolchain into the repository (Windows or Linux).
 
 Creates:
-  .venv/          Python virtual environment with hererocks, pytest and ruff
+  .venv/          Python virtual environment with hererocks, pytest, ruff and the pipeline (editable)
   .tools/lua51/   Lua 5.1 (the version WoW uses) with LuaRocks, busted and luacheck
 
 Usage:
@@ -39,6 +39,7 @@ def main() -> int:
     python = str(VENV_BIN / ("python.exe" if IS_WINDOWS else "python"))
     run([python, "-m", "pip", "install", "--upgrade", "pip"])
     run([python, "-m", "pip", "install", "-r", "requirements-dev.txt"])
+    run([python, "-m", "pip", "install", "-e", "."])  # makes `python -m levelpath_pipeline` work
 
     luarocks = LUA_DIR / "bin" / ("luarocks.bat" if IS_WINDOWS else "luarocks")
     if not luarocks.exists():

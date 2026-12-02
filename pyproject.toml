@@ -1,8 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "levelpath"
 version = "0.1.0"
 description = "Offline data pipeline and dev tools for the LevelPath WoW addon"
 requires-python = ">=3.10"
+
+[tool.setuptools]
+package-dir = { "" = "pipeline" }
+packages = ["levelpath_pipeline"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

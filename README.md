@@ -72,7 +72,7 @@ git clone https://github.com/Questie/QuestieDB.git ../QuestieDB
 # In the QuestieDB checkout, produce the merged Forever export (writes src/corrections/Forever/combined/):
 #   lua tools/export-forever.lua --include-authored
 # Then, from this repo:
-.venv/bin/python -m levelpath_pipeline build --questiedb ../QuestieDB --faction Horde --levels 20-40
+.venv/bin/python -m levelpath_pipeline build --questiedb ../QuestieDB --faction Horde
 ```
 
 On Windows use `.venv\Scripts\python`. `--run-export` runs QuestieDB's exporter for you with this
