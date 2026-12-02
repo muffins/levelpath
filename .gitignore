@@ -1,0 +1,19 @@
+# Local toolchain (created by tools/bootstrap.py)
+.venv/
+.tools/
+
+# Generated output
+build/
+.cache/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

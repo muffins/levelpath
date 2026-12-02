@@ -1,0 +1,37 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Lua is built from source by hererocks; on Windows this needs the MSVC environment.
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Cache toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tools
+            .venv
+          key: toolchain-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.py') }}
+
+      - name: Bootstrap
+        run: python tools/bootstrap.py
+
+      - name: Test
+        run: python tools/test.py

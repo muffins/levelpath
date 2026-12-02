@@ -1,0 +1,34 @@
+## Interface: 16001
+## Title: LevelPath
+## Notes: Plans the most XP-per-hour route from your live character and tells you when to change zones.
+## Version: 0.1.0
+## SavedVariables: LevelPathDB
+## SavedVariablesPerCharacter: LevelPathCharDB
+## OptionalDeps: Questie, TomTom
+
+# Core: pure Lua, no WoW API.
+Core\Init.lua
+Core\Util.lua
+Core\Events.lua
+Core\Scheduler.lua
+
+# Profiles: the only place that knows about specific classes, factions, races and game versions.
+Profiles\Race\Races.lua
+Profiles\Registry.lua
+Profiles\Class\_Base.lua
+Profiles\Class\Warrior.lua
+Profiles\Faction\Horde.lua
+Profiles\Version\Classic.lua
+Profiles\Version\Forever.lua
+
+# Model and planner: pure Lua, no WoW API, no class or faction names.
+Model\Context.lua
+Planner\Eligibility.lua
+
+# Adapters: the only code that calls the WoW API (through an injected api table).
+Adapters\Store.lua
+Adapters\ContextReader.lua
+Adapters\WowEvents.lua
+
+# Bootstrap: wires everything up in the game.
+LevelPath.lua
