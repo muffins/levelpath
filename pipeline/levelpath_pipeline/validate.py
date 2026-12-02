@@ -69,6 +69,8 @@ def _check_objective_spawns(data: Dataset) -> list[Issue]:
         for npc in q["killNpcs"]:
             if npc in data.npcs and not data.npcs[npc]["spawns"]:
                 out.append(Issue(WARNING, "objective_no_spawn", "quest", qid, f"kill target {npc} has no spawns"))
+        if q["collectItems"] and not q.get("itemNpcs") and not q.get("itemObjects"):
+            out.append(Issue(WARNING, "item_no_source", "quest", qid, "no known place to get its quest items"))
     return out
 
 

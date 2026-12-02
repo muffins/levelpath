@@ -74,7 +74,7 @@ def test_faction_availability():
 
 def test_select_pack_filters_faction_and_levels_and_pulls_references(questiedb):
     pack = select_pack(dataset(questiedb), "Horde", (20, 30))
-    assert sorted(pack.quests) == [2, 9002, 9003, 9007]  # 867 is level 15, 9001 is Alliance, 9004 is level 32
+    assert sorted(pack.quests) == [2, 9002, 9003, 9007, 9008]  # 867: level 15; 9001: Alliance; 9004: level 32
     assert 9100 not in pack.npcs
     assert {12696, 9101, 9200, 9203} <= set(pack.npcs)
     assert 3449 not in pack.npcs
@@ -115,3 +115,29 @@ def test_annotate_builds_the_zone_table(questiedb):
 def test_select_pack_keeps_only_used_zones(questiedb):
     pack = select_pack(dataset(questiedb), "Horde", (20, 30))
     assert set(pack.zones) == {17, 331, 718}
+
+
+def test_item_sources_prefer_the_quests_own_zone(questiedb):
+    q = dataset(questiedb).quests[867]  # zone 17; Senani (12696) drops it too, but stands in Ashenvale
+    assert q["itemNpcs"] == [5064]
+    assert q["itemObjects"] == [9301]
+
+
+def test_item_sources_fall_back_to_anywhere_and_are_capped(questiedb, monkeypatch):
+    from levelpath_pipeline import model
+    data = dataset(questiedb)
+    data.npcs[5064]["center"]["zone"] = 331  # move the Slayers out of the quest's zone
+    monkeypatch.setattr(model, "MAX_ITEM_SOURCES", 1)
+    assert model._item_sources(data, data.quests[867], "npcDrops", data.npcs) == [5064]
+
+
+def test_select_pack_carries_item_sources_and_names(questiedb):
+    pack = select_pack(dataset(questiedb), "Horde", (10, 20))
+    assert 867 in pack.quests
+    assert 5064 in pack.npcs and 9301 in pack.objects
+    assert pack.items == {5064: {"id": 5064, "name": "Witchwing Talon"}}
+
+
+def test_item_sources_follow_containers(questiedb):
+    q = dataset(questiedb).quests[9008]
+    assert q["itemNpcs"] == [9200]  # Bristlebacks drop the pouch the charm comes out of

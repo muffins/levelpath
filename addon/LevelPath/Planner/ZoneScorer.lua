@@ -175,6 +175,7 @@ function ZS.ScoreZone(ctx, world, profiles, zone, estimates, o)
     rate = seconds > 0 and xp / seconds * 3600 or 0,
     quests = chosen,
     grindRate = grindRate,
+    grindPoint = grindPoint,
     hub = hub,
   }
 end

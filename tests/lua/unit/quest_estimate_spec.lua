@@ -82,3 +82,63 @@ describe("QuestEstimate", function()
     assert.is_true(e.seconds >= 1)
   end)
 end)
+
+describe("QuestEstimate with item sources", function()
+  local LP, world, profiles
+
+  before_each(function()
+    LP = addon.load()
+    world = F.world(LP)
+    profiles = F.profiles(LP)
+    -- An item-only quest whose item drops from Stonetalon kobolds.
+    world.quests[901] = { id = 901, name = "Candle Run", zoneId = 406, requiredLevel = 20, questLevel = 20,
+                          baseXp = 1000, startNpcs = { 1101 }, endNpcs = { 1101 }, collectItems = { 5002 },
+                          itemNpcs = { 2102 } }
+  end)
+
+  it("places the objective where the item drops and uses that mob's level", function()
+    local ctx = F.context(LP)
+    local p = LP.QuestEstimate.Points(world, world.quests[901])
+    assert.same({ zone = 406, x = 35, y = 65 }, p.objective)
+    local e = LP.QuestEstimate.Estimate(ctx, world, profiles, world.quests[901])
+    -- Mob XP comes from the level 25.5 kobolds, not the level 20 quest.
+    assert.equal(e.kills * profiles.version.mobXP(26, 25.5), e.killXp)
+  end)
+
+  it("treats an elite item source as an elite target", function()
+    world.npcs[2102].rank = 1
+    assert.is_true(LP.QuestEstimate.HasEliteTarget(world, world.quests[901]))
+  end)
+end)
+
+describe("QuestEstimate for event quests", function()
+  local LP, world, profiles
+
+  before_each(function()
+    LP = addon.load()
+    world = F.world(LP)
+    profiles = F.profiles(LP)
+    -- Scripted event (special flag 2): the listed "creature" is the friendly NPC you protect.
+    world.quests[207] = { id = 207, name = "Guard the Miner", zoneId = 406, requiredLevel = 22, questLevel = 26,
+                          baseXp = 2200, specialFlags = 2, startNpcs = { 1101 }, endNpcs = { 1101 }, killNpcs = { 1101 } }
+  end)
+
+  it("recognizes the event flag and friendly 'kill' targets", function()
+    assert.is_true(LP.QuestEstimate.IsEventQuest(world, world.quests[207]))
+    local q = { id = 1, killNpcs = { 1001 } } -- Barrens Giver is friendly
+    assert.is_true(LP.QuestEstimate.IsEventQuest(world, q))
+    assert.is_false(LP.QuestEstimate.IsEventQuest(world, world.quests[202]))
+  end)
+
+  it("costs a flat event time instead of killing the protected NPC", function()
+    local e = LP.QuestEstimate.Estimate(F.context(LP), world, profiles, world.quests[207])
+    assert.equal(0, e.kills)
+    assert.equal(0, e.killXp)
+    assert.is_true(e.seconds >= LP.QuestEstimate.DEFAULTS.secondsPerEventObjective)
+  end)
+
+  it("is described as an event, never as a kill", function()
+    local text = LP.StepFormat.Text({ kind = "OBJECTIVE", quest = 207, key = "OBJECTIVE:207" }, F.context(LP), world)
+    assert.equal("Guard the Miner: complete the event at Stonetalon Giver", text)
+  end)
+end)

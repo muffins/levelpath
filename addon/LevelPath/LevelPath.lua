@@ -31,6 +31,10 @@ function LP.Refresh(reason)
     out(rt.api, "could not read your character: " .. tostring(result))
     return nil
   end
+  -- Quests turned in this session count as completed even if the client's list lags behind.
+  for questId in pairs(rt.sessionTurnedIn or {}) do
+    result.completed[questId] = true
+  end
   rt.ctx = result
   rt.bus:Emit("LP_CONTEXT_UPDATED", result, reason)
   return result
@@ -83,6 +87,7 @@ function LP.PlanZones(ctx)
       end
     end
     rt.bus:Emit("LP_ZONES_UPDATED", rt.zones)
+    LP.Guide.OnZones(rt, rt.zones)
   end)
   return true
 end
@@ -108,6 +113,23 @@ local function printZones(api)
   end
 end
 
+local function printRoute(api)
+  local rt = LP.runtime
+  if not (rt.route and rt.world and rt.ctx) then
+    out(api, "no route yet.")
+    return
+  end
+  local steps = LP.Progress.Upcoming(rt.route.steps, rt.ctx, rt.world, rt.route.skipped, 6)
+  if #steps == 0 then
+    out(api, "route finished; a new one is being planned.")
+    return
+  end
+  out(api, "next steps in " .. LP.World.ZoneName(rt.world, rt.route.zone) .. ":")
+  for i, step in ipairs(steps) do
+    api.print("  " .. i .. ". " .. LP.StepFormat.Text(step, rt.ctx, rt.world))
+  end
+end
+
 local function handleSlash(api, input)
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
@@ -120,6 +142,18 @@ local function handleSlash(api, input)
     end
   elseif cmd == "zones" then
     printZones(api)
+  elseif cmd == "route" then
+    printRoute(api)
+  elseif cmd == "skip" then
+    local skipped = LP.Guide.Skip(rt)
+    out(api, skipped and ("skipped: " .. LP.StepFormat.Text(skipped, rt.ctx, rt.world)) or "nothing to skip.")
+  elseif cmd == "replan" then
+    out(api, "planning a new route...")
+    LP.Guide.Replan(rt)
+  elseif cmd == "show" or cmd == "hide" then
+    LP.Store.SetSetting(api, "hidden", cmd == "hide" or nil)
+    local view = LP.Guide.View(rt)
+    if cmd == "show" then view:Show() else view:Hide() end
   elseif cmd == "dump" then
     local ctx = LP.Refresh("dump")
     if ctx then
@@ -141,7 +175,8 @@ local function handleSlash(api, input)
     end
     LP.Refresh("spec")
   else
-    out(api, "commands: /lp (status), /lp zones, /lp dump [label], /lp spec arms|fury|prot|auto")
+    out(api, "commands: /lp (status), /lp route, /lp skip, /lp replan, /lp show, /lp hide, /lp zones, "
+      .. "/lp dump [label], /lp spec arms|fury|prot|auto")
   end
 end
 
@@ -152,11 +187,18 @@ function LP.Boot(api)
   end
   local bus = LP.Events.New(report)
   local scheduler = LP.Scheduler.New({ clock = api.debugprofilestop, budgetMs = 4, onError = report })
-  LP.runtime = { api = api, bus = bus, scheduler = scheduler }
+  LP.runtime = { api = api, bus = bus, scheduler = scheduler, sessionTurnedIn = {} }
+  LP.Guide.Init(LP.runtime)
 
   bus:On("PLAYER_LOGIN", function()
     LP.Store.Init(api)
+    LP.Guide.Restore(LP.runtime)
     LP.Refresh("login")
+  end)
+  bus:On("QUEST_TURNED_IN", function(questId)
+    if type(questId) == "number" then
+      LP.runtime.sessionTurnedIn[questId] = true
+    end
   end)
   local function refreshSoon(event)
     return function()
@@ -170,11 +212,14 @@ function LP.Boot(api)
     bus:On(event, refreshSoon(event))
   end
   bus:On("LP_CONTEXT_UPDATED", function(ctx)
+    LP.EnsureWorld(ctx) -- load the data pack first, so the frame never flashes "no quest data"
+    LP.Guide.Render(LP.runtime, ctx) -- progress updates right away; planning follows in the background
     LP.PlanZones(ctx)
   end)
 
   LP.WowEvents.Bind(api, bus, GAME_EVENTS, function()
     scheduler:Tick()
+    LP.Guide.Tick(LP.runtime)
   end)
 
   api.SLASH_LEVELPATH1 = "/lp"

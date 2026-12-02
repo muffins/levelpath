@@ -17,6 +17,7 @@ Est.DEFAULTS = {
   killsPerItem = 2, -- UNVERIFIED guess: roughly a 50% drop rate
   secondsPerObjectObjective = 30,
   secondsPerKillCreditObjective = 60,
+  secondsPerEventObjective = 120, -- scripted events, escorts and explore objectives
   talkSeconds = 20, -- per accept or turn-in
   searchSecondsPerKill = 8, -- walking between mobs
 }
@@ -32,9 +33,27 @@ local function npcLevel(world, npcId, fallback)
   return fallback
 end
 
+-- cMaNGOS quest special flag 2: the objective is an exploration or a scripted event, not kills.
+local EVENT_FLAG_BIT = 1
+
+---True when the quest's "kill" objectives are really an event: the event flag is set, or the
+---target is friendly to the player (QuestieDB lists the escorted or protected NPC as the creature).
+function Est.IsEventQuest(world, quest)
+  if LP.Util.HasBit(quest.specialFlags or 0, EVENT_FLAG_BIT) then
+    return true
+  end
+  for _, id in ipairs(quest.killNpcs or {}) do
+    local npc = world.npcs[id]
+    if npc and npc.friendlyTo then
+      return true
+    end
+  end
+  return false
+end
+
 ---True when any kill target of the quest is an elite.
 function Est.HasEliteTarget(world, quest)
-  for _, list in ipairs({ quest.killNpcs or {}, quest.killCreditNpcs or {} }) do
+  for _, list in ipairs({ quest.killNpcs or {}, quest.killCreditNpcs or {}, quest.itemNpcs or {} }) do
     for _, id in ipairs(list) do
       local npc = world.npcs[id]
       if npc and ELITE_RANKS[npc.rank or 0] then
@@ -65,6 +84,13 @@ function Est.Points(world, quest)
     objectivePoints[#objectivePoints + 1] = Geo.EntityPoint(world, "npc", id)
   end
   for _, id in ipairs(quest.useObjects or {}) do
+    objectivePoints[#objectivePoints + 1] = Geo.EntityPoint(world, "object", id)
+  end
+  -- Where quest items drop (from the pipeline's item sources).
+  for _, id in ipairs(quest.itemNpcs or {}) do
+    objectivePoints[#objectivePoints + 1] = Geo.EntityPoint(world, "npc", id)
+  end
+  for _, id in ipairs(quest.itemObjects or {}) do
     objectivePoints[#objectivePoints + 1] = Geo.EntityPoint(world, "object", id)
   end
   return {
@@ -100,8 +126,10 @@ function Est.Estimate(ctx, world, profiles, quest, opts)
   local logEntry = ctx.questLog[quest.id]
   local questLevel = quest.questLevel or ctx.level
   local mobLevel = questLevel
-  if quest.killNpcs and quest.killNpcs[1] then
-    mobLevel = npcLevel(world, quest.killNpcs[1], questLevel)
+  local levelNpc = (not Est.IsEventQuest(world, quest) and quest.killNpcs and quest.killNpcs[1])
+    or (quest.itemNpcs and quest.itemNpcs[1])
+  if levelNpc then
+    mobLevel = npcLevel(world, levelNpc, questLevel)
   end
   local mob = { level = mobLevel, elite = false }
   local perKill = class.killSeconds(ctx, mob) + class.downtimeSeconds(ctx, 1) + d.searchSecondsPerKill
@@ -119,10 +147,12 @@ function Est.Estimate(ctx, world, profiles, quest, opts)
     path = { opts.from, points.objective, points.finisher }
     talks = 1
   else
-    kills = #(quest.killNpcs or {}) * d.killsPerKillObjective
+    local event = Est.IsEventQuest(world, quest)
+    kills = (event and 0 or #(quest.killNpcs or {}) * d.killsPerKillObjective)
       + #(quest.collectItems or {}) * d.itemsPerCollectObjective * d.killsPerItem
     otherSeconds = #(quest.useObjects or {}) * d.secondsPerObjectObjective
       + ((#(quest.killCreditNpcs or {}) > 0) and d.secondsPerKillCreditObjective or 0)
+      + (event and d.secondsPerEventObjective or 0)
     path = { points.giver, points.objective, points.finisher }
     talks = 2
   end

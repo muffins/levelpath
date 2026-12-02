@@ -89,7 +89,7 @@ def build(args) -> int:
     }
     folder = emit_lua.write_pack(Path(args.out), pack, args.faction, meta)
     print(f"wrote {folder}: {len(pack.quests)} quests, {len(pack.npcs)} NPCs, {len(pack.objects)} objects, "
-          f"{len(pack.zones)} zones")
+          f"{len(pack.zones)} zones, {len(pack.items)} items")
     return 0
 
 

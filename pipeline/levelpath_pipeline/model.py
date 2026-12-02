@@ -132,6 +132,16 @@ def normalize_object(object_id: int, row: Mapping) -> dict:
     }
 
 
+def normalize_item(item_id: int, row: Mapping) -> dict:
+    return {
+        "id": item_id,
+        "name": row.get("name"),
+        "npcDrops": id_list(row.get("npcDrops")),
+        "objectDrops": id_list(row.get("objectDrops")),
+        "itemDrops": id_list(row.get("itemDrops")),
+    }
+
+
 def normalize_spawns(value) -> dict[int, list[list[float]]]:
     """{zoneId: [[x, y], ...]} with the optional phase element dropped."""
     spawns: dict[int, list[list[float]]] = {}
@@ -153,6 +163,12 @@ class Dataset:
     npcs: dict[int, dict] = field(default_factory=dict)
     objects: dict[int, dict] = field(default_factory=dict)
     zones: dict[int, dict] = field(default_factory=dict)
+    items: dict[int, dict] = field(default_factory=dict)
+
+
+# Most quest items drop from a handful of mobs; a few common ones drop from hundreds. Keep the route
+# readable and the pack small by keeping at most this many sources per quest.
+MAX_ITEM_SOURCES = 25
 
 
 def spawn_center(spawns: dict[int, list[list[float]]], parent=lambda z: z) -> dict | None:
@@ -166,6 +182,23 @@ def spawn_center(spawns: dict[int, list[list[float]]], parent=lambda z: z) -> di
     x = sum(p[0] for p in points) / len(points)
     y = sum(p[1] for p in points) / len(points)
     return {"zone": parent(zone), "x": round(x, 2), "y": round(y, 2)}
+
+
+def _items_with_containers(data: Dataset, item_ids: list[int]) -> set[int]:
+    """The items themselves plus any container items they come out of (one level deep)."""
+    found = set(item_ids)
+    for item in item_ids:
+        found.update(data.items.get(item, {}).get("itemDrops", []))
+    return found
+
+
+def _item_sources(data: Dataset, quest: dict, field_name: str, table: dict) -> list[int]:
+    """Where a quest's items come from (directly or via a container), preferring the quest's own zone."""
+    items = _items_with_containers(data, quest["collectItems"])
+    ids = sorted({src for item in items for src in data.items.get(item, {}).get(field_name, [])})
+    located = [i for i in ids if table.get(i, {}).get("center")]
+    local = [i for i in located if table[i]["center"]["zone"] == quest.get("zoneId")]
+    return (local or located)[:MAX_ITEM_SOURCES]
 
 
 def annotate(data: Dataset, zones) -> Dataset:
@@ -193,6 +226,10 @@ def annotate(data: Dataset, zones) -> Dataset:
         quest["zoneId"] = zone
         quest["inInstance"] = bool(sort > 0 and zones.is_instance(sort)) or bool(zone and zones.is_instance(zone))
 
+    for quest in data.quests.values():
+        quest["itemNpcs"] = _item_sources(data, quest, "npcDrops", data.npcs)
+        quest["itemObjects"] = _item_sources(data, quest, "objectDrops", data.objects)
+
     used = {q["zoneId"] for q in data.quests.values() if q["zoneId"]}
     for entity in list(data.npcs.values()) + list(data.objects.values()):
         if entity.get("center"):
@@ -217,6 +254,7 @@ def build_dataset(tables: Mapping, questxp: Mapping[int, tuple[int, int]]) -> Da
         quests={qid: normalize_quest(qid, row, questxp.get(qid)) for qid, row in rows("quest").items()},
         npcs={nid: normalize_npc(nid, row) for nid, row in rows("npc").items()},
         objects={oid: normalize_object(oid, row) for oid, row in rows("object").items()},
+        items={iid: normalize_item(iid, row) for iid, row in rows("item").items()},
     )
 
 
@@ -248,15 +286,19 @@ def select_pack(
     npc_ids: set[int] = set()
     object_ids: set[int] = set()
     for quest in quests.values():
-        npc_ids.update(quest["startNpcs"], quest["endNpcs"], quest["killNpcs"], quest["killCreditNpcs"])
-        object_ids.update(quest["startObjects"], quest["endObjects"], quest["useObjects"])
+        npc_ids.update(quest["startNpcs"], quest["endNpcs"], quest["killNpcs"], quest["killCreditNpcs"],
+                       quest.get("itemNpcs", []))
+        object_ids.update(quest["startObjects"], quest["endObjects"], quest["useObjects"], quest.get("itemObjects", []))
     npcs = {i: data.npcs[i] for i in sorted(npc_ids) if i in data.npcs}
     objects = {i: data.objects[i] for i in sorted(object_ids) if i in data.objects}
     used_zones = {q.get("zoneId") for q in quests.values()}
     used_zones |= {e["center"]["zone"] for e in list(npcs.values()) + list(objects.values()) if e.get("center")}
+    item_ids = {i for q in quests.values() for i in q["collectItems"]}
     return Dataset(
         quests=quests,
         npcs=npcs,
         objects=objects,
         zones={z: data.zones[z] for z in sorted(z for z in used_zones if z) if z in data.zones},
+        # The addon only needs item names (for step text); drop lists stay offline.
+        items={i: {"id": i, "name": data.items[i]["name"]} for i in sorted(item_ids) if i in data.items},
     )

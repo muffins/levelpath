@@ -4,7 +4,7 @@ from levelpath_pipeline.validate import ERROR, WARNING, errors, validate
 
 def quest(qid, **overrides):
     q = {
-        "id": qid, "startNpcs": [1], "endNpcs": [1], "endObjects": [], "killNpcs": [],
+        "id": qid, "startNpcs": [1], "endNpcs": [1], "endObjects": [], "killNpcs": [], "collectItems": [],
         "preQuestSingle": [], "preQuestGroup": [], "exclusiveTo": [],
     }
     q.update(overrides)
@@ -30,12 +30,13 @@ def test_each_warning_kind_is_detected():
             3: quest(3, startNpcs=[2]),  # NPC with no spawn
             4: quest(4, preQuestGroup=[404]),  # unknown prerequisite
             5: quest(5, killNpcs=[2]),  # kill target with no spawns
+            6: quest(6, collectItems=[77]),  # item with no known source
         },
         npcs=NPC,
     )
     issues = validate(data)
-    assert kinds(issues, WARNING) == ["no_finisher", "npc_no_spawn", "objective_no_spawn", "unknown_npc",
-                                      "unknown_quest"]
+    assert kinds(issues, WARNING) == ["item_no_source", "no_finisher", "npc_no_spawn", "objective_no_spawn",
+                                      "unknown_npc", "unknown_quest"]
     assert errors(issues) == []
 
 
