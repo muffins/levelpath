@@ -156,7 +156,14 @@ describe("route guide in game", function()
     assert.is_nil(LP.runtime.ctx)
   end)
 
-  it("re-plans after a level-up", function()
+  it("records the XP each level needs, as the client reports it", function()
+    api.fire("PLAYER_LOGIN")
+    settle()
+    local ctx = LP.runtime.ctx
+    assert.equal(ctx.xpMax, LP.Store.ObservedXpMax(api, ctx.version)[ctx.level])
+  end)
+
+  it("re-plans after a level-up the route did not expect (XP from outside the plan)", function()
     api.fire("PLAYER_LOGIN")
     settle()
     local route = LP.runtime.route

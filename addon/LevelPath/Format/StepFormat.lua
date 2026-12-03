@@ -79,6 +79,8 @@ function StepFormat.Text(step, ctx, world)
     return "Turn in " .. questName(world, step.quest) .. (who and (" to " .. who) or "") .. where
   elseif step.kind == K.GOTO then
     return "Travel to " .. LP.World.ZoneName(world, step.zone) .. where
+  elseif step.kind == K.GRIND and step.gate then
+    return "Reach level " .. step.untilLevel .. " for the next quests" .. where
   elseif step.kind == K.GRIND then
     return "Grind until level " .. step.untilLevel .. where
   end
@@ -89,6 +91,8 @@ end
 function StepFormat.Title(step, world)
   if step.kind == K.GOTO then
     return "Travel to " .. LP.World.ZoneName(world, step.zone)
+  elseif step.kind == K.GRIND and step.gate then
+    return "Reach level " .. step.untilLevel
   elseif step.kind == K.GRIND then
     return "Grind to level " .. step.untilLevel
   elseif step.quest then
@@ -113,6 +117,8 @@ function StepFormat.Instruction(step, ctx, world)
     return "Turn it in" .. (who and (" to " .. who) or "") .. where .. "."
   elseif step.kind == K.GOTO then
     return "Head to " .. LP.World.ZoneName(world, step.zone) .. where .. "."
+  elseif step.kind == K.GRIND and step.gate then
+    return "The next quests need level " .. step.untilLevel .. ". Kill mobs nearby until you get there."
   elseif step.kind == K.GRIND then
     return "Kill mobs" .. (step.point and (" around" .. where) or "") .. " until you reach level "
       .. step.untilLevel .. "."

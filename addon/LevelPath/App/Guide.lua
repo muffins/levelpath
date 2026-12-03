@@ -40,8 +40,33 @@ local function save(rt)
   char.route = rt.route
 end
 
----Should a new route be built? (No route, asked to, built from other data, levelled up, finished, or
----the advice moved on.)
+-- Re-plan when the character is this far (in levels' worth of XP) ahead of what the route expected
+-- at its current step: XP from a dungeon or a group makes quests grayer and opens new ones.
+Guide.DRIFT_LEVELS = 0.5
+
+---Is the character well ahead of the route's prediction? Never while in an instance or on an
+---unknown map (the check happens on the way out, when the loading screen refreshes the context).
+---@return boolean drifted, number|nil ahead XP ahead of the plan
+function Guide.Drifted(rt, ctx)
+  local route, world = rt.route, rt.world
+  if not (route and world and ctx and route.expect) then
+    return false, nil
+  end
+  if not LP.World.ZoneForMap(world, ctx.mapId) then
+    return false, nil
+  end
+  local xpFor = LP.Simulator.XpFor(ctx, LP.App.ProfilesFor(ctx), LP.Store.ObservedXpMax(rt.api, ctx.version))
+  local current = LP.Progress.Current(route.steps, ctx, world, route.skipped)
+  local ahead = LP.Simulator.Ahead(route, ctx, xpFor, current)
+  local level = xpFor(ctx.level)
+  if not (ahead and level) then
+    return false, ahead
+  end
+  return ahead > Guide.DRIFT_LEVELS * level, ahead
+end
+
+---Should a new route be built? (No route, asked to, built from other data, drifted from its XP
+---prediction or past the levels it planned for, finished, or the advice moved on.)
 function Guide.NeedsReplan(rt, ctx, zones)
   local route = rt.route
   if not route or rt.guide.replanRequested then
@@ -50,8 +75,13 @@ function Guide.NeedsReplan(rt, ctx, zones)
   if rt.world and route.pack ~= LP.World.PackId(rt.world) then
     return true
   end
-  if route.level ~= ctx.level then
-    return true
+  if route.expect then
+    -- Levelling up along the plan is expected; only drifting from it, or outgrowing it, is not.
+    if ctx.level < route.level or ctx.level > (route.untilLevel or route.level) or Guide.Drifted(rt, ctx) then
+      return true
+    end
+  elseif route.level ~= ctx.level then
+    return true -- a route from before the simulator: plan again after every level, as before
   end
   if not LP.Progress.Current(route.steps, ctx, rt.world, route.skipped) then
     return true
@@ -103,6 +133,7 @@ function Guide.Plan(rt, ctx, zones)
     grindPoint = score.grindPoint,
     hub = score.hub,
     logCap = ctx.questLogMax or profiles.version.questLogSize,
+    observedXp = LP.Store.ObservedXpMax(rt.api, ctx.version),
   }
   rt.scheduler:Run("route", function(checkpoint)
     return LP.Route.Build(ctx, world, profiles, input, { checkpoint = checkpoint })
@@ -219,6 +250,12 @@ end
 function Guide.Replan(rt)
   rt.guide.replanRequested = true
   rt.bus:Emit("LP_REPLAN_REQUESTED")
+end
+
+---Re-plan with the context just read (no second read): flag it, and re-rank zones on this update.
+function Guide.RequestReplan(rt)
+  rt.guide.replanRequested = true
+  rt.rescoreRequested = true
 end
 
 ---Per-frame update of the built-in arrow (throttled). Not used while TomTom shows the waypoint.

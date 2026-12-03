@@ -87,6 +87,29 @@ function Store.AddDump(api, ctx, label)
   return #dumps
 end
 
+---Remember the XP the client says a level needs (account-wide, per game version). These replace the
+---UNVERIFIED Classic table in the simulator and can be compared against it later.
+function Store.RecordXpMax(api, version, level, xpMax)
+  if type(version) ~= "string" or type(level) ~= "number" or type(xpMax) ~= "number" or xpMax <= 0 then
+    return
+  end
+  local account = Store.Init(api)
+  if type(account.xpMax) ~= "table" then
+    account.xpMax = {}
+  end
+  if type(account.xpMax[version]) ~= "table" then
+    account.xpMax[version] = {}
+  end
+  account.xpMax[version][level] = xpMax
+end
+
+---[level] = XP needed, as recorded by RecordXpMax (empty when nothing was seen yet).
+function Store.ObservedXpMax(api, version)
+  local account = api.LevelPathDB
+  local all = type(account) == "table" and type(account.xpMax) == "table" and account.xpMax or {}
+  return type(all[version]) == "table" and all[version] or {}
+end
+
 ---Forget every saved dump. Returns how many were removed.
 function Store.ClearDumps(api)
   local _, char = Store.Init(api)

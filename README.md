@@ -19,9 +19,13 @@ Milestones 1–4: skeleton and tests, data pipeline, zone advice, and step-by-st
   title bar. Progress comes from your quest log on every quest-log update, so the guide moves on by
   itself, and detours, dungeons and /reload never desync it. With TomTom installed the waypoint goes
   to TomTom's arrow instead.
-- **Re-planning**: a new route is built at first login, after a level-up, when the route is finished,
-  when the zone advice points somewhere new, when the data pack changes, or on `/lp replan`.
-  Otherwise the saved route is kept. Objective progress alone never re-ranks zones.
+- **Planning ahead**: routes predict your XP step by step, so they run past the next level and pick up
+  quests that open at a level you will reach on the way (behind a "Reach level N" step that is skipped
+  when you are on track).
+- **Re-planning**: a new route is built at first login, when the route is finished, when you get well
+  ahead of its XP prediction (a dungeon, a group; checked when you leave the instance), when the zone
+  advice points somewhere new, when the data pack changes, or on `/lp replan`. Levelling up along the
+  route keeps it. Objective progress alone never re-ranks zones.
 - **Commands**: `/lp` status, `/lp route` next steps, `/lp skip`, `/lp replan`, `/lp show`, `/lp hide`,
   `/lp min` collapse/expand, `/lp zones` zone ranking, `/lp dump [label]` save context for tests,
   `/lp dump clear`, `/lp spec arms|fury|prot|auto`.

@@ -110,6 +110,13 @@ local function remainingUnits(logEntry)
   return units
 end
 
+---XP for turning the quest in at `playerLevel` (the level penalty depends on it).
+function Est.TurnInXp(quest, playerLevel, version, maxLevel)
+  local questLevel = quest.questLevel or playerLevel
+  local xpLevel = (quest.xpLevel and quest.xpLevel > 0) and quest.xpLevel or questLevel
+  return version.questXP(quest.baseXp or 0, xpLevel, playerLevel, { maxLevel = maxLevel })
+end
+
 ---Estimate one quest.
 ---@param ctx table PlayerContext
 ---@param world table LP.World
@@ -158,8 +165,7 @@ function Est.Estimate(ctx, world, profiles, quest, opts)
   end
 
   local versionOpts = { maxLevel = ctx.maxLevel }
-  local xpLevel = (quest.xpLevel and quest.xpLevel > 0) and quest.xpLevel or questLevel
-  local questXp = version.questXP(quest.baseXp or 0, xpLevel, ctx.level, versionOpts)
+  local questXp = Est.TurnInXp(quest, ctx.level, version, ctx.maxLevel)
   local killXp = kills * version.mobXP(ctx.level, mobLevel, versionOpts)
   local seconds = Geo.PathSeconds(world, path, opts.geo) + kills * perKill + otherSeconds + talks * d.talkSeconds
   seconds = max(seconds, 1)

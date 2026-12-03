@@ -324,12 +324,65 @@ describe("Route", function()
       return Route.Build(ctx, world, profiles, base)
     end
 
+    it("plans past a level-up: quests that open at the new level come after a level gate", function()
+      local p = plan()
+      local k = keys(p.steps)
+      -- The first leg's quest XP (19800 needed from 8120) takes the character to 27, where Too Hard For
+      -- Now (level 30) stops being too far above them.
+      local gate = position(p.steps, "LEVEL:27")
+      assert.is_not_nil(gate)
+      assert.is_true(p.steps[gate].gate)
+      assert.equal(27, p.steps[gate].untilLevel)
+      assert.is_true(position(p.steps, "TURNIN:206") < gate)
+      assert.is_true(gate < position(p.steps, "ACCEPT:204"))
+      assert.equal("GRIND:" .. p.untilLevel, k[#k])
+      assert.equal(28, p.untilLevel)
+    end)
+
+    it("records the XP it expects after every step", function()
+      local p = plan()
+      assert.same({ level = 26, xp = 8120, xpMax = 19800 }, p.start)
+      assert.equal(#p.steps, #p.expect)
+      for i = 2, #p.expect do
+        assert.is_true(p.expect[i] >= p.expect[i - 1])
+      end
+      assert.equal(1450, p.expect[1]) -- turning in Harpy Raiders Again
+      assert.is_true((Route.IsWellFormed(p)))
+    end)
+
+    it("adds no extra leg when nothing new opens up", function()
+      local p = Route.Build(F.context(LP), world, profiles, {
+        currentZone = 17, targetZone = 406, quests = { 201 }, start = { zone = 17, x = 52, y = 31 },
+        grindRate = 3.9, hub = { zone = 406, x = 40, y = 60 },
+      }, { chainDepth = 0 })
+      assert.is_nil(position(p.steps, "LEVEL:27"))
+      assert.equal("GRIND:27", p.steps[#p.steps].key)
+    end)
+
+    it("LevelLeg finds quests that open at a level and the level they need", function()
+      local ctx = F.context(LP)
+      local none = Route.LevelLeg(ctx, world, profiles, 406, {}, { level = 26, xp = 0 }, 0)
+      assert.same({}, none)
+      local ids, gate = Route.LevelLeg(ctx, world, profiles, 406, {}, { level = 27, xp = 0 }, 0)
+      assert.same({ 204 }, ids)
+      assert.equal(27, gate)
+    end)
+
+    it("rejects saved expectations that do not fit the steps", function()
+      local p = plan()
+      table.remove(p.expect)
+      assert.is_false((Route.IsWellFormed(p)))
+      p = plan()
+      p.start = { level = "26" }
+      assert.is_false((Route.IsWellFormed(p)))
+    end)
+
     it("finishes first, travels, does the zone, then grinds", function()
       local p = plan()
       local k = keys(p.steps)
       assert.equal("TURNIN:104", k[1])
       assert.equal("GOTO:406", k[2])
-      assert.equal("GRIND:27", k[#k])
+      assert.equal("GRIND", p.steps[#k].kind)
       assert.is_not_nil(position(p.steps, "ACCEPT:206")) -- chain follow-up added
       assert.is_true(position(p.steps, "TURNIN:202") < position(p.steps, "ACCEPT:206"))
       assert.equal(406, p.zone)

@@ -87,7 +87,7 @@ SavedVariables schema 2 (drops 0.4 routes), pack id on routes, data pack validat
 **Tooling**: bootstrap, test runner (with `--watch`), deploy, package; CI (`ci.yml`, Ubuntu + Windows),
 release packaging (`package.yml`).
 
-**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest (0.5.0: 307 busted, 91 pytest), luacheck and ruff clean,
+**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest (0.5.0 + M5 work: 358 busted incl. 30 real-pack scenarios, 91 pytest), luacheck and ruff clean,
 green on Ubuntu and Windows CI.
 
 ## 4. Verified facts and their sources
@@ -149,14 +149,27 @@ green on Ubuntu and Windows CI.
 
 Milestones from the design doc, with what is already partly done:
 
-1. **Milestone 5: re-planning.** Done: re-plan at login (if no saved route), level-up, route finished, advice
-   change, `/lp replan`; progress from the live log; session turn-ins merged into the context. To do:
-   - Simulator: walk the plan forward across levels so the route spans more than one zone/level.
-   - Drift handling: detect XP gained outside the plan (dungeon/group) and re-plan when leaving the
-     instance or group. `Context.Diff` already reports `xpGained` and `PLAYER_ENTERING_WORLD` refreshes;
-     still to do: `GROUP_ROSTER_UPDATE` and comparing gained XP against the plan.
-   - Simulator should also model level gates at turn-in (a quest that unlocks only at the next level).
-   - Golden scenario tests from real `/lp dump` contexts (`tests/lua/scenarios/` is still empty).
+1. **Milestone 5: re-planning.** Mostly done (branch `pre-m5-feedback`, after the 0.5.0 commits):
+   - **Simulator** (`Planner/Simulator.lua`): walks a route predicting level/XP per step (kill XP at
+     objectives, quest XP at turn-in computed at the level you will be then, grind to a level).
+   - **Level legs** (`Route.LevelLeg`, `Route.Build`): after the first leg, quests that open at a predicted
+     level are added behind a "Reach level N" gate step (`kind = GRIND, gate = true`, key `LEVEL:N`), which
+     is already done (invisible) when the prediction holds. Gate = max(requiredLevel, questLevel - 3).
+     Up to 2 extra legs of 6 quests. Routes now span several levels (`plan.untilLevel`).
+   - **Drift**: routes save `start = {level, xp, xpMax}` and `expect[i]` (XP gained after step i). The guide
+     re-plans when the character is more than half a level ahead of the prediction at the current step
+     (`Guide.DRIFT_LEVELS`), never inside an instance (checked again on the loading screen out), or when
+     past `untilLevel`. A level-up along the plan no longer throws the route away. Old routes without
+     `expect` still re-plan on every level.
+   - **XP per level**: `version.xpToNext` uses the Classic table (UNVERIFIED for Forever); the addon
+     records the client's real `UnitXPMax` per level in `LevelPathDB.xpMax[version]` and prefers it.
+   - **Golden scenarios**: `tests/lua/scenarios/real_pack_spec.lua` runs the whole planner on the real pack
+     (levels 14-38, five zones) and checks rules: log cap, step order, accepts only at a predicted level
+     that allows them, steady predictions, a panel. Pending when no pack is built (CI).
+   Still to do: scenarios from real `/lp dump` contexts (no dumps saved yet: ask the owner to `/lp dump`
+   at a few points), `GROUP_ROSTER_UPDATE` (drift already catches group XP), tuning `DRIFT_LEVELS` and the
+   gate wording in game, and checking the recorded `xpMax` values against the Classic table.
+   First in-game run happened (0.4.0, level 28 Ashenvale route saved; no errors reported).
 2. **Milestone 6: tuning.** Session report (`/lp report`: actual vs. estimated XP/hour), record kills to verify
    mob XP, fit the time model; flight paths and hearthstone in routes; optional auto-accept/turn-in for
    planned quests (off by default, Shift to suppress).

@@ -47,6 +47,7 @@ blocks Claude from writing under `Documents\`. `--run-export` refuses a QuestieD
 - **Race masks exceed 32 bits** (Skyborne uses bits 32/33): use `LP.Util.HasBit`, never `bit.band`.
 - **New Lua files must be listed in `addon/LevelPath/LevelPath.toc`** (`toc_spec` checks both directions).
 - **Tests first** for planner and profiles; the owner wants broad unit-test coverage so iteration stays safe.
+  Real-data checks: `tests/lua/scenarios/real_pack_spec.lua` (needs a built pack; pending otherwise).
   Fixtures: `tests/lua/fixtures/barrens_world.lua` (hand-checked numbers; `F.geometry()` returns a fresh table:
   never share mutable fixture tables between tests). Fake client: `tests/lua/mocks/wow_api.lua`.
 - **Never automate gameplay** (movement, targeting, casting, looting). The addon only shows information.

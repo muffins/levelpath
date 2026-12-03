@@ -29,6 +29,8 @@ Route.DEFAULTS = {
   chainDepth = 3, -- how many quests deep to follow chains unlocked by chosen quests
   townStopYards = 60, -- accepts and turn-ins this close together are one stop
   fieldStopYards = 250, -- objective areas this close together are one stop
+  levelLegs = 2, -- after the first leg, add up to this many legs of quests that open at a level reached on the way
+  legQuests = 6, -- at most this many new quests per extra leg
 }
 
 -- Selection -----------------------------------------------------------------------------------------
@@ -508,12 +510,65 @@ function Route.Group(world, steps, opts)
   return stops
 end
 
+-- Level legs ----------------------------------------------------------------------------------------
+
+---Quests in `zone` that open up once the character reaches `state.level` with everything in
+---`inRoute` turned in, and that beat `minRate` there. Quests already open now are left out: the zone
+---scorer has had its say on those.
+---@return number[] quest IDs, best first
+---@return number level the highest required level among them (the gate)
+function Route.LevelLeg(ctx, world, profiles, zone, inRoute, state, minRate, opts)
+  local limit = (opts and opts.legQuests) or Route.DEFAULTS.legQuests
+  local extra = {}
+  for id in pairs(inRoute) do
+    extra[id] = true
+  end
+  local future = LP.Util.ShallowCopy(ctx)
+  future.level, future.xp = state.level, state.xp
+  future.completed = completedPlus(ctx.completed, extra)
+  future.questLog = {}
+  local scorerOpts = { maxLevelAbove = LP.ZoneScorer.DEFAULTS.maxLevelAbove }
+  local picks = {}
+  for _, id in ipairs(world.questIds) do
+    local q = world.quests[id]
+    if q.zoneId == zone and not inRoute[id] and not ctx.completed[id] and not ctx.questLog[id]
+      and LP.ZoneScorer.Consider(future, world, profiles, q, scorerOpts)
+      and not LP.ZoneScorer.Consider(ctx, world, profiles, q, scorerOpts) then
+      local est = LP.QuestEstimate.Estimate(future, world, profiles, q)
+      if est.points.giver and est.points.finisher and est.rate > minRate then
+        picks[#picks + 1] = est
+      end
+    end
+  end
+  table.sort(picks, function(a, b)
+    if a.rate ~= b.rate then
+      return a.rate > b.rate
+    end
+    return a.id < b.id
+  end)
+  -- The gate is the level each quest opens at: its required level, or the level at which it stops
+  -- being too far above you (the scorer's maxLevelAbove), whichever is higher.
+  local ids, gate = {}, 0
+  for i = 1, math.min(limit, #picks) do
+    local q = world.quests[picks[i].id]
+    ids[i] = q.id
+    gate = math.max(gate, q.requiredLevel or 0, (q.questLevel or 0) - scorerOpts.maxLevelAbove)
+  end
+  return ids, gate
+end
+
 -- Whole plan ----------------------------------------------------------------------------------------
 
 ---Build the full step list from zone advice.
+---
+---The first leg is the zone's chosen quests. The simulator then predicts the level after it; quests
+---that open at that level are added as another leg, behind a "reach level N" step (already done,
+---and so invisible, when the prediction holds). The plan records the XP it expects after each step
+---(`expect`, from `start`) so the guide can tell when the character drifts away from it.
 ---@param input {currentZone, targetZone, quests: number[], finishFirst: number[]|nil, start: table|nil,
----              grindRate: number|nil, grindPoint: table|nil, hub: table|nil, logCap: number|nil}
----@return table plan {zone, steps, stops, walkingSeconds, level}
+---              grindRate: number|nil, grindPoint: table|nil, hub: table|nil, logCap: number|nil,
+---              observedXp: table|nil}
+---@return table plan {zone, steps, stops, walkingSeconds, level, start, expect, untilLevel}
 function Route.Build(ctx, world, profiles, input, opts)
   opts = opts or {}
   local geo = opts.geo or LP.Geography.Options()
@@ -550,17 +605,63 @@ function Route.Build(ctx, world, profiles, input, opts)
     here = arrival or here
   end
 
-  local steps, cost = Route.Order(ctx, world, remaining, here,
+  local steps, cost
+  steps, cost, held = Route.Order(ctx, world, remaining, here,
     { geo = geo, checkpoint = opts.checkpoint, cap = cap, held = held })
   for _, s in ipairs(steps) do
     all[#all + 1] = s
+    here = s.point or here
   end
   walking = walking + cost
 
+  -- Further legs: quests that open at the levels this route reaches.
+  local Sim = LP.Simulator
+  local simOpts = { observed = input.observedXp }
+  local inRoute = {}
+  for _, s in ipairs(all) do
+    if s.quest then
+      inRoute[s.quest] = true
+    end
+  end
+  local legStart = ctx.level
+  local maxLegs = opts.levelLegs or Route.DEFAULTS.levelLegs
+  for _ = 1, maxLegs do
+    local predicted = Sim.Walk(ctx, world, profiles, all, simOpts)
+    if predicted.level <= legStart then
+      break
+    end
+    local ids, gate = Route.LevelLeg(ctx, world, profiles, input.targetZone, inRoute, predicted,
+      input.grindRate or 0, opts)
+    if #ids == 0 then
+      break
+    end
+    if gate > ctx.level then
+      all[#all + 1] = { kind = K.GRIND, key = "LEVEL:" .. gate, zone = input.targetZone, point = here,
+                        untilLevel = gate, gate = true }
+    end
+    local legSteps, legCost
+    legSteps, legCost, held = Route.Order(ctx, world, ids, here,
+      { geo = geo, checkpoint = opts.checkpoint, cap = cap, held = held })
+    for _, s in ipairs(legSteps) do
+      all[#all + 1] = s
+      here = s.point or here
+      inRoute[s.quest] = true
+    end
+    walking = walking + legCost
+    legStart = predicted.level
+  end
+
+  local untilLevel = ctx.level + 1
   if (input.grindRate or 0) > 0 then
-    local untilLevel = ctx.level + 1
+    untilLevel = math.max(untilLevel, Sim.Walk(ctx, world, profiles, all, simOpts).level + 1)
     all[#all + 1] = { kind = K.GRIND, key = "GRIND:" .. untilLevel, zone = input.targetZone,
                       point = input.grindPoint, untilLevel = untilLevel }
+  end
+
+  local final = Sim.Walk(ctx, world, profiles, all, simOpts)
+  local expect = {}
+  for i, a in ipairs(final.after) do
+    expect[i] = a.gained
   end
   return {
     zone = input.targetZone,
@@ -568,6 +669,9 @@ function Route.Build(ctx, world, profiles, input, opts)
     stops = Route.Group(world, all, { geo = geo }),
     walkingSeconds = walking,
     level = ctx.level,
+    untilLevel = final.level,
+    start = { level = ctx.level, xp = ctx.xp or 0, xpMax = ctx.xpMax },
+    expect = expect,
   }
 end
 
@@ -606,6 +710,21 @@ function Route.IsWellFormed(route)
   end
   if #route.steps ~= LP.Util.Count(route.steps) then
     return false, "steps is not a list"
+  end
+  -- Expectations are optional (routes from before the simulator have none) but must fit when present.
+  if route.start ~= nil or route.expect ~= nil then
+    local start, expect = route.start, route.expect
+    if type(start) ~= "table" or type(start.level) ~= "number" or type(start.xp) ~= "number" then
+      return false, "bad start"
+    end
+    if type(expect) ~= "table" or #expect ~= #route.steps then
+      return false, "expectations do not match the steps"
+    end
+    for i = 1, #expect do
+      if type(expect[i]) ~= "number" then
+        return false, "expectation " .. i .. " is not a number"
+      end
+    end
   end
   return true, nil
 end

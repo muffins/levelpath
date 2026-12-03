@@ -29,6 +29,7 @@ Planner\Geography.lua
 Planner\QuestEstimate.lua
 Planner\ZoneScorer.lua
 Planner\Route.lua
+Planner\Simulator.lua
 Planner\Progress.lua
 
 # Format: pure text and display models, no WoW API (unit-tested).

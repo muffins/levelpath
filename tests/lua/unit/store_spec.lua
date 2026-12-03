@@ -57,6 +57,17 @@ describe("Store", function()
     assert.is_nil(Store.GetSetting({ LevelPathCharDB = { settings = "x" } }, "hidden"))
   end)
 
+  it("records XP per level per game version, ignoring junk", function()
+    local api = {}
+    Store.RecordXpMax(api, "forever", 26, 36400)
+    Store.RecordXpMax(api, "forever", 27, 0)
+    Store.RecordXpMax(api, "forever", "28", 100)
+    Store.RecordXpMax(api, nil, 29, 100)
+    assert.same({ [26] = 36400 }, Store.ObservedXpMax(api, "forever"))
+    assert.same({}, Store.ObservedXpMax(api, "classic"))
+    assert.same({}, Store.ObservedXpMax({ LevelPathDB = { xpMax = "x" } }, "forever"))
+  end)
+
   it("keeps only the newest dumps, and clears them", function()
     local api = {}
     for i = 1, Store.MAX_DUMPS + 2 do

@@ -109,7 +109,12 @@ end
 ---Handle a new context: redraw right away, re-plan in the background only when needed.
 function App.OnContext(rt, ctx, _, diff)
   App.EnsureWorld(rt, ctx) -- load the data pack first, so the frame never flashes "no quest data"
+  LP.Store.RecordXpMax(rt.api, ctx.version, ctx.level, ctx.xpMax)
   LP.Guide.Render(rt, ctx)
+  -- XP alone is only progress, unless it has run well ahead of the route (a dungeon, a group).
+  if not rt.rescoreRequested and LP.Guide.Drifted(rt, ctx) then
+    LP.Guide.RequestReplan(rt)
+  end
   if App.NeedsRescore(rt, diff) then
     App.PlanZones(rt, ctx)
   end
