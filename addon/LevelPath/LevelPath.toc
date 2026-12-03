@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: LevelPath
 ## Notes: Plans the most XP-per-hour route from your live character and tells you when to change zones.
-## Version: 0.1.0
+## Version: 0.4.0
 ## SavedVariables: LevelPathDB
 ## SavedVariablesPerCharacter: LevelPathCharDB
 ## OptionalDeps: Questie, TomTom

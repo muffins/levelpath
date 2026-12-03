@@ -1,0 +1,162 @@
+# LevelPath: session handoff
+
+Written 2026-12-02 at the end of the first development session (on Linux), so development can continue
+in a new Claude Code session on another machine. It records what was decided and why, what has been
+verified and where from, what is still a guess, and what comes next.
+
+To continue: clone the repo, run `python tools/bootstrap.py`, then start `claude` in the repo and say
+something like *"Read docs/SESSION_HANDOFF.md and CLAUDE.md, then let's continue with milestone 5."*
+
+---
+
+## 1. The goal and the owner's preferences
+
+- Personal project: help the owner level faster on **WoW Forever** without breaking any rules or risking
+  a ban. Their character is a **level 26 Tauren Protection warrior (Horde)**.
+- WoW Forever is a Classic server, largely true to the original game with quite a few changes. Addons
+  work exactly as in standard WoW (same rules, same install location). Questie supports it well.
+- The addon must **optimize XP per hour**, tell you to **leave weak zones**, **re-plan from your real
+  state** (after dungeons, group play, level-ups), and be **modular**: Horde warrior first, casters and
+  Alliance later without rewriting the core. Solo leveling first; group play later.
+- Cross-platform: the owner plays mostly on **Windows**, sometimes on **Linux** (Steam/Proton).
+- The owner is comfortable writing and reviewing code, wants **lots of unit tests** ("minimal breakage as
+  we iterate"), Python for the pipeline and busted for Lua tests, hosting on **GitHub** (private repo
+  `muffins/levelpath`).
+- Working style that worked: feature branch per milestone → PR → CI green on Ubuntu and Windows → the
+  owner merges. The owner asked Claude to keep going milestone to milestone.
+
+**Hard boundary (set at the start):** no automation of gameplay (movement, targeting, casting, looting),
+no unlockers, memory reading or simulated input. The addon only shows information.
+
+## 2. Where things live
+
+| What | Where |
+|---|---|
+| Repo | GitHub `muffins/levelpath` (private). Linux clone: `/home/muffins/work/repos/levelpath` |
+| Design doc | Claude Docs: "Leveling Route Addon — Design Doc", https://claude.ai/artifact/TAVHEvnCaCVQaVrK1Hv9VN |
+| QuestieDB checkout | next to the repo, `../QuestieDB` (pinned commit in `questiedb.ref`) |
+| Release | `v0.4.0-rc1` pre-release with `LevelPath-0.4.0.zip` (built by the `package` workflow) |
+| Linux AddOns | `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns` (0.4.0 deployed there) |
+| Windows AddOns | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns` |
+
+PRs: #1 milestone 3 (merged), #2 milestone 4 (merged), #3 Windows packaging + this handoff (open at the
+time of writing).
+
+## 3. What is built (milestones 1–4 of the design doc)
+
+**Pipeline (Python, `pipeline/levelpath_pipeline/`)**: reads QuestieDB's merged Forever export, quest XP
+support data and zone data, normalizes, validates (prerequisite cycles are errors; dangling references are
+warnings), annotates (quest zone, NPC/object spawn centers, quest item sources), selects one faction and
+emits a chunked, load-on-demand data pack `LevelPath_Data_Horde` (Meta, Quests, Npcs, Objects, Zones, Items).
+
+Real Horde pack from QuestieDB `8c4574e`: 3962 quests, 3747 NPCs, 785 objects, 90 zones, 2198 items,
+about 2.6 MB, 0 errors, ~1925 warnings (mostly: prerequisites pointing at non-Horde quests, NPCs without
+spawns, ~930 quests whose collect items have no located source).
+
+**Addon (`addon/LevelPath/`, interface 16001, version 0.4.0)**
+
+| Layer | Modules |
+|---|---|
+| Core (pure) | Init, Util (64-bit-safe masks), Events (bus), Scheduler (coroutines, frame budget, debounce) |
+| Profiles | Races, Registry (contracts), Class/_Base (parameterized) + Warrior (spec-aware), Faction/Horde, Version/Classic + Forever |
+| Model (pure) | Context (PlayerContext), World (pack + geometry, indexes) |
+| Planner (pure) | Eligibility, Geography, QuestEstimate, ZoneScorer, Route, Progress |
+| UI | ZoneReport, StepFormat, ArrowMath (pure); StepFrame (frame) |
+| Adapters | Store, ContextReader, WowEvents, DataPack, Geometry, Waypoint (TomTom) |
+| App | Guide (when to re-plan, render progress, arrow) |
+
+Behavior in game: step frame (current step + next 3, advice, status with XP/hour, arrow + distance,
+Skip/Replan); zone advice in chat once per change; `/lp`, `/lp route`, `/lp skip`, `/lp replan`,
+`/lp show|hide`, `/lp zones`, `/lp dump [label]`, `/lp spec arms|fury|prot|auto`. A new route is built
+at first login, after a level-up, when finished, when advice points to a new zone, or on `/lp replan`;
+otherwise the saved route is kept and progress is recomputed from the quest log.
+
+**Tooling**: bootstrap, test runner (with `--watch`), deploy, package; CI (`ci.yml`, Ubuntu + Windows),
+release packaging (`package.yml`).
+
+**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest, luacheck and ruff clean,
+green on Ubuntu and Windows CI.
+
+## 4. Verified facts and their sources
+
+| Fact | Source |
+|---|---|
+| Forever interface is `16001` | Questie `Questie_Forever.toc` (Questie commit `e91f9c36`) |
+| Forever detection: `WOW_PROJECT_ID == WOW_PROJECT_CAMELOT` | Questie `Modules/VersionCheck.lua` |
+| Quest XP: multiplier `2*(questLevel - playerLevel) + 20`, clamped to [floor, 10] tenths, then Questie's rounding bands; **Forever floor is 5 (50%)**, Classic floor is 1 (10%); 0 XP at max level | Questie `Database/QuestXP/QuestieXP.lua` |
+| Race mask bits: race ID − 1 for classic races; Skyborne Alliance ID 95 → bit 32, Skyborne Horde ID 96 → bit 33; Forever all-Horde mask = 8589934770 | QuestieDB `src/corrections/enum/expansions.lua` |
+| Prefer `C_QuestLog` APIs, fall back to Classic globals; Forever is on the modern engine but Retail availability does not prove Forever support | Questie `Modules/QuestieCompat.lua`, `docs/classic-api-availability.md` |
+| Questie's data lives in the separate **QuestieDB** addon (`LibQuestieDB`), which has its own Forever dataset and corrections | Questie `docs/questiedb-integration.md`, QuestieDB `docs/forever.md` |
+| `tools/export-forever.lua --include-authored` writes merged Forever tables as plain Lua (one entity per line, field names in a header) | QuestieDB `tools/export-forever.lua`, `tools/export/inline.lua` |
+| Quest XP data: `support/Forever/QuestXP/xpDB-classic.lua` then `xpDB-traces.lua` (`{questLevel, xp}`) | QuestieDB `docs/forever.md` |
+| Zone data: `support/Forever/Zones/` (area → UiMap with names in comments, sub-zone parents, dungeons) | QuestieDB files |
+| Quest `specialFlags` bit value 2 = exploration or scripted event; QuestieDB lists the protected friendly NPC as the "creature" objective (e.g. quest 1090 "Gerenzo's Orders", Piznik) | cMaNGOS flag convention; seen in real data |
+| Item drop sources: item fields `npcDrops`, `objectDrops`, `itemDrops` (containers) | QuestieDB `src/meta/itemMeta.lua` |
+
+## 5. Still unverified (do not treat as facts)
+
+- **Mob XP formula and gray levels** (`Profiles/Version/Classic.lua`): from community documentation; tests
+  pin only the shape. To verify: record real kills (planned session report).
+- **Time model**: kill seconds per class/spec, downtime, default objective counts (8 kills, 8 items at 2
+  kills each), run speed 7 yd/s, event 120 s. All first guesses.
+- **Built-in arrow direction**: assumes world x = north, y = west, and `GetPlayerFacing()` counter-clockwise
+  from north; `Texture:SetRotation` counter-clockwise. TomTom is the safe choice until checked in game.
+- **Step frame layout/fonts**: only tested with mocks.
+- **Talent API layout on Forever**: both known `GetTalentTabInfo` layouts are handled; `/lp spec` overrides.
+- **Has not run in the real game client yet.** First in-game test was about to happen at handoff.
+
+## 6. Design decisions and why
+
+- **Own addon, not Guidelime**: Guidelime only plays pre-written routes; re-planning needs our own planner.
+- **Planner runs in game (Lua)**, not only offline: it must re-plan from the live character at login and
+  after detours. The offline pipeline only builds data.
+- **QuestieDB export instead of an in-game export addon**: same corrected data, no game client needed,
+  no dependence on Questie internals.
+- **One rule for every decision**: a task is worth doing only if its XP per minute beats what you would earn
+  elsewhere, counting travel. Zone advice needs a **20% margin** to recommend moving (stops flip-flopping).
+- **Gray quests are kept** on Forever (50% XP floor).
+- **Progress is derived, not stored**: only skips are saved, so reloads/detours cannot desync the route.
+- **Event quests** (flag 2 or friendly "kill" target) are timed as events, never as kills.
+- Generated packs live in `build/` (git-ignored); releases rebuild them in CI from the pinned QuestieDB.
+- Licensing: QuestieDB is GPL-3.0; the repo has no license file yet and releases are private. Decide before
+  making anything public.
+
+## 7. Gotchas met during the session
+
+- hererocks needs `--no-readline` on this Linux box (bootstrap does that); on Windows it needs the Visual
+  Studio Build Tools ("Desktop development with C++"); CI uses `ilammy/msvc-dev-cmd`.
+- `python -m levelpath_pipeline` needs the package installed (`pip install -e .`, done by bootstrap).
+- On the Linux box an invalid `GITHUB_TOKEN` env var shadows the keyring login: use `env -u GITHUB_TOKEN gh`.
+- Claude Code auto mode blocked (1) running code from a freshly downloaded repo and (2) pushing a release tag
+  until the owner explicitly asked; expect permission prompts for similar actions.
+- Busted fixtures must not share mutable tables across tests (a shared geometry table caused false failures).
+- CI runs once per PR (push trigger limited to `main`).
+
+## 8. What comes next
+
+Milestones from the design doc, with what is already partly done:
+
+1. **Milestone 5: re-planning.** Done: re-plan at login (if no saved route), level-up, route finished, advice
+   change, `/lp replan`; progress from the live log; session turn-ins merged into the context. To do:
+   - Simulator: walk the plan forward across levels so the route spans more than one zone/level.
+   - Drift handling: detect XP gained outside the plan (dungeon/group) and re-plan when leaving the
+     instance or group (events: `PLAYER_ENTERING_WORLD`, `GROUP_ROSTER_UPDATE`).
+   - Golden scenario tests from real `/lp dump` contexts (`tests/lua/scenarios/` is still empty).
+2. **Milestone 6: tuning.** Session report (`/lp report`: actual vs. estimated XP/hour), record kills to verify
+   mob XP, fit the time model; flight paths and hearthstone in routes; optional auto-accept/turn-in for
+   planned quests (off by default, Shift to suppress).
+3. **Milestone 7: prove the abstraction.** A caster class profile with no changes to `Planner/`; later an
+   Alliance faction profile and pack.
+
+Also on the list: verify the arrow in game, look at the first real in-game run with the owner, and consider
+quest reward value (QuestieDB item `questRewards` + item class/subclass for weapons and shields).
+
+## 9. Setting up on Windows
+
+1. Install Git, Python 3.10+, and the Visual Studio Build Tools ("Desktop development with C++").
+2. `git clone git@github.com:muffins/levelpath.git` and `git clone https://github.com/Questie/QuestieDB.git`
+   side by side; `git -C QuestieDB checkout <sha from levelpath/questiedb.ref>`.
+3. In `levelpath`: `python tools\bootstrap.py` (from a Developer Command Prompt if hererocks cannot find
+   the compiler), then `python tools\test.py`.
+4. Data pack: `.venv\Scripts\python -m levelpath_pipeline build --questiedb ..\QuestieDB --faction Horde --run-export`.
+5. Install: `.venv\Scripts\python tools\deploy.py`, or just extract the release zip into AddOns.
