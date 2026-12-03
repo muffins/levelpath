@@ -137,7 +137,7 @@ green on Ubuntu and Windows CI.
 ## 7. Gotchas met during the session
 
 - hererocks needs `--no-readline` on this Linux box (bootstrap does that); on Windows it needs the Visual
-  Studio Build Tools ("Desktop development with C++"); CI uses `ilammy/msvc-dev-cmd`.
+  Studio Build Tools ("Desktop development with C++"); CI relies on the same vswhere lookup.
 - `python -m levelpath_pipeline` needs the package installed (`pip install -e .`, done by bootstrap).
 - On the Linux box an invalid `GITHUB_TOKEN` env var shadows the keyring login: use `env -u GITHUB_TOKEN gh`.
 - Claude Code auto mode blocked (1) running code from a freshly downloaded repo and (2) pushing a release tag

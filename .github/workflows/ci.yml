@@ -18,25 +18,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       # Actions are pinned to full commit SHAs (tags can be moved); the comment names the tag.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      # Lua is built from source by hererocks; on Windows this needs the MSVC environment.
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        if: runner.os == 'Windows'
+      # Lua is built from source by hererocks; on Windows tools/bootstrap.py finds MSVC itself (vswhere).
 
       - name: Cache toolchain
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .tools
             .venv
-          key: toolchain-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.py', 'pyproject.toml') }}
+          key: toolchain-v2-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.py', 'pyproject.toml') }}
 
       - name: Bootstrap
         run: python tools/bootstrap.py

@@ -74,7 +74,7 @@ def find_vcvars(vswhere: Path = VSWHERE, runner: Callable[..., str] = subprocess
 def msvc_env() -> dict[str, str] | None:
     """The environment to build with MSVC, or None when MSVC is not available."""
     if shutil.which("cl"):
-        return dict(os.environ)  # already in a Developer prompt (or CI's msvc-dev-cmd)
+        return dict(os.environ)  # already in a Developer prompt
     vcvars = find_vcvars()
     if not vcvars:
         return None
