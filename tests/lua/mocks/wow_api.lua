@@ -109,6 +109,7 @@ function M.new(overrides)
         return false
       end,
       GetAllCompletedQuestIDs = function() return copy(char.completed) end,
+      GetMaxNumQuestsCanAccept = char.questLogMax and function() return char.questLogMax end or nil,
     }
   else
     -- Classic globals: entry 1 is a header, quests follow.
@@ -147,6 +148,11 @@ function M.new(overrides)
     function w:IsShown() return self.shown end
     function w:SetText(text) self.text = text end
     function w:GetText() return self.text end
+    function w:SetTextColor(r, g, b) self.color = { r, g, b } end
+    function w:GetStringWidth() return #(self.text or "") * 6 end
+    function w:SetHeight(h) self.height = h end
+    function w:SetWidth(width) self.width = width end
+    function w:SetSize(width, h) self.width, self.height = width, h end
     function w:SetRotation(r) self.rotation = r end
     function w:SetPoint(...) self.point = { ... } end
     function w:GetPoint() return unpack(self.point or {}) end

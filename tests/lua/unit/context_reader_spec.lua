@@ -58,6 +58,12 @@ describe("ContextReader", function()
     assert.is_false(Reader.Read(api).completedKnown)
   end)
 
+  it("reads the quest log size when the client reports it", function()
+    assert.equal(25, Reader.Read(wow.new({ questLogMax = 25 })).questLogMax)
+    assert.is_nil(Reader.Read(wow.new()).questLogMax)
+    assert.is_nil(Reader.ReadQuestLogMax(wow.new({ style = "classic" })))
+  end)
+
   it("returns an empty log when no quest-log API exists", function()
     local api = wow.new({ style = "modern" })
     api.C_QuestLog = nil

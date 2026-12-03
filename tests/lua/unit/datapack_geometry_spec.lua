@@ -32,6 +32,35 @@ describe("DataPack adapter", function()
     assert.is_nil(reason)
   end)
 
+  it("removes the pack from the global table once it has it, and keeps serving it", function()
+    local api = { LevelPathData = { Horde = F.pack() } }
+    api.LoadAddOn = function() error("should not load") end
+    local pack = LP.DataPack.Load(api, "Horde")
+    assert.is_nil(api.LevelPathData) -- no other faction left: the global is gone entirely
+    assert.equal(pack, (LP.DataPack.Load(api, "Horde")))
+    local both = { LevelPathData = { Horde = F.pack(), Alliance = { meta = {} } } }
+    LP = addon.load()
+    LP.DataPack.Load(both, "Horde")
+    assert.is_nil(both.LevelPathData.Horde)
+    assert.is_table(both.LevelPathData.Alliance)
+  end)
+
+  it("rejects packs of the wrong schema, faction or shape", function()
+    local V = LP.DataPack.Validate
+    assert.is_true((V(F.pack(), "Horde")))
+    local wrongSchema = F.pack()
+    wrongSchema.meta.schema = 99
+    assert.matches("schema 99", select(2, V(wrongSchema, "Horde")))
+    assert.matches("is for Horde, not Alliance", select(2, V(F.pack(), "Alliance")))
+    local noQuests = F.pack()
+    noQuests.quests = nil
+    assert.matches("no quests table", select(2, V(noQuests, "Horde")))
+    assert.is_false((V("pack", "Horde")))
+    assert.is_false((V({}, "Horde")))
+    local api = { LevelPathData = { Horde = wrongSchema } }
+    assert.same({ nil, select(2, V(wrongSchema, "Horde")) }, { LP.DataPack.Load(api, "Horde") })
+  end)
+
   it("reports why a pack could not be loaded", function()
     assert.same({ nil, "MISSING" }, { LP.DataPack.Load({ LoadAddOn = function() return false, "MISSING" end }, "Horde") })
     assert.same({ nil, "the data pack loaded but published no data" },

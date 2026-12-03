@@ -37,7 +37,7 @@ no unlockers, memory reading or simulated input. The addon only shows informatio
 | QuestieDB checkout | next to the repo, `../QuestieDB` (pinned commit in `questiedb.ref`) |
 | Release | `v0.4.0-rc1` pre-release with `LevelPath-0.4.0.zip` (built by the `package` workflow) |
 | Linux AddOns | `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns` (0.4.0 deployed there) |
-| Windows AddOns | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns` |
+| Windows AddOns | `C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns` |
 
 PRs: #1 milestone 3 (merged), #2 milestone 4 (merged), #3 Windows packaging + this handoff (open at the
 time of writing).
@@ -53,7 +53,7 @@ Real Horde pack from QuestieDB `8c4574e`: 3962 quests, 3747 NPCs, 785 objects, 9
 about 2.6 MB, 0 errors, ~1925 warnings (mostly: prerequisites pointing at non-Horde quests, NPCs without
 spawns, ~930 quests whose collect items have no located source).
 
-**Addon (`addon/LevelPath/`, interface 16001, version 0.4.0)**
+**Addon (`addon/LevelPath/`, interface 16001, version 0.5.0)**
 
 | Layer | Modules |
 |---|---|
@@ -61,20 +61,33 @@ spawns, ~930 quests whose collect items have no located source).
 | Profiles | Races, Registry (contracts), Class/_Base (parameterized) + Warrior (spec-aware), Faction/Horde, Version/Classic + Forever |
 | Model (pure) | Context (PlayerContext), World (pack + geometry, indexes) |
 | Planner (pure) | Eligibility, Geography, QuestEstimate, ZoneScorer, Route, Progress |
-| UI | ZoneReport, StepFormat, ArrowMath (pure); StepFrame (frame) |
-| Adapters | Store, ContextReader, WowEvents, DataPack, Geometry, Waypoint (TomTom) |
-| App | Guide (when to re-plan, render progress, arrow) |
+| Format (pure) | ZoneReport, StepFormat (title/instruction/short), ArrowMath, Panel (guide display model) |
+| UI | StepFrame (draws a Panel model; minimize, strike-through, state colors) |
+| Adapters | Store (schema + migrations), ContextReader, WowEvents, DataPack (validated, global cleared), Geometry |
+| Integrations | TomTom (`LP.Waypoint`) |
+| App | Runtime (refresh, context diff, data, zone planning), Guide (route + frame), Commands (`/lp`) |
 
-Behavior in game: step frame (current step + next 3, advice, status with XP/hour, arrow + distance,
-Skip/Replan); zone advice in chat once per change; `/lp`, `/lp route`, `/lp skip`, `/lp replan`,
-`/lp show|hide`, `/lp zones`, `/lp dump [label]`, `/lp spec arms|fury|prot|auto`. A new route is built
-at first login, after a level-up, when finished, when advice points to a new zone, or on `/lp replan`;
-otherwise the saved route is kept and progress is recomputed from the quest log.
+Behavior in game: guide frame (quest title heading + plain instruction, a checklist for the current stop
+with the current step yellow and finished steps struck through, "Then: ..." lines for later stops, advice,
+status with XP/hour, arrow + distance, Skip/Replan, a minimize button); zone advice in chat once per change;
+`/lp`, `/lp route`, `/lp skip`, `/lp replan`, `/lp show|hide|min`, `/lp zones`, `/lp dump [label]`,
+`/lp dump clear`, `/lp spec arms|fury|prot|auto`. A new route is built at first login, after a level-up, when
+finished, when advice points to a new zone, when the data pack changed, or on `/lp replan`; otherwise the
+saved route is kept and progress is recomputed from the quest log (`QUEST_LOG_UPDATE`, 250 ms debounce).
+Routes respect the quest log size (Classic 20), which forces turn-in checkpoints; steps are grouped into
+stops (town = same giver within 60 yd, field = objectives within 250 yd, travel, grind).
+
+**0.5.0 (pre-M5 feedback, branch `pre-m5-feedback`)**: the guide-style frame above, quest-log cap, stops,
+`Format/` layer, App split (Runtime/Guide/Commands talking over the bus), progress-only refreshes that do not
+re-score zones (`Context.Diff`), `QUEST_LOG_UPDATE`/`PLAYER_XP_UPDATE`/`PLAYER_ENTERING_WORLD` handling,
+SavedVariables schema 2 (drops 0.4 routes), pack id on routes, data pack validation, faster `Route.Improve`
+(distance matrix, in-place scoring), CI actions pinned by SHA with a write token only in the release job,
+`--run-export` refusing an unpinned QuestieDB (`--allow-unpinned`), native-tools Windows setup.
 
 **Tooling**: bootstrap, test runner (with `--watch`), deploy, package; CI (`ci.yml`, Ubuntu + Windows),
 release packaging (`package.yml`).
 
-**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest, luacheck and ruff clean,
+**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest (0.5.0 + M5 work: 358 busted incl. 30 real-pack scenarios, 91 pytest), luacheck and ruff clean,
 green on Ubuntu and Windows CI.
 
 ## 4. Verified facts and their sources
@@ -136,12 +149,27 @@ green on Ubuntu and Windows CI.
 
 Milestones from the design doc, with what is already partly done:
 
-1. **Milestone 5: re-planning.** Done: re-plan at login (if no saved route), level-up, route finished, advice
-   change, `/lp replan`; progress from the live log; session turn-ins merged into the context. To do:
-   - Simulator: walk the plan forward across levels so the route spans more than one zone/level.
-   - Drift handling: detect XP gained outside the plan (dungeon/group) and re-plan when leaving the
-     instance or group (events: `PLAYER_ENTERING_WORLD`, `GROUP_ROSTER_UPDATE`).
-   - Golden scenario tests from real `/lp dump` contexts (`tests/lua/scenarios/` is still empty).
+1. **Milestone 5: re-planning.** Mostly done (branch `pre-m5-feedback`, after the 0.5.0 commits):
+   - **Simulator** (`Planner/Simulator.lua`): walks a route predicting level/XP per step (kill XP at
+     objectives, quest XP at turn-in computed at the level you will be then, grind to a level).
+   - **Level legs** (`Route.LevelLeg`, `Route.Build`): after the first leg, quests that open at a predicted
+     level are added behind a "Reach level N" gate step (`kind = GRIND, gate = true`, key `LEVEL:N`), which
+     is already done (invisible) when the prediction holds. Gate = max(requiredLevel, questLevel - 3).
+     Up to 2 extra legs of 6 quests. Routes now span several levels (`plan.untilLevel`).
+   - **Drift**: routes save `start = {level, xp, xpMax}` and `expect[i]` (XP gained after step i). The guide
+     re-plans when the character is more than half a level ahead of the prediction at the current step
+     (`Guide.DRIFT_LEVELS`), never inside an instance (checked again on the loading screen out), or when
+     past `untilLevel`. A level-up along the plan no longer throws the route away. Old routes without
+     `expect` still re-plan on every level.
+   - **XP per level**: `version.xpToNext` uses the Classic table (UNVERIFIED for Forever); the addon
+     records the client's real `UnitXPMax` per level in `LevelPathDB.xpMax[version]` and prefers it.
+   - **Golden scenarios**: `tests/lua/scenarios/real_pack_spec.lua` runs the whole planner on the real pack
+     (levels 14-38, five zones) and checks rules: log cap, step order, accepts only at a predicted level
+     that allows them, steady predictions, a panel. Pending when no pack is built (CI).
+   Still to do: scenarios from real `/lp dump` contexts (no dumps saved yet: ask the owner to `/lp dump`
+   at a few points), `GROUP_ROSTER_UPDATE` (drift already catches group XP), tuning `DRIFT_LEVELS` and the
+   gate wording in game, and checking the recorded `xpMax` values against the Classic table.
+   First in-game run happened (0.4.0, level 28 Ashenvale route saved; no errors reported).
 2. **Milestone 6: tuning.** Session report (`/lp report`: actual vs. estimated XP/hour), record kills to verify
    mob XP, fit the time model; flight paths and hearthstone in routes; optional auto-accept/turn-in for
    planned quests (off by default, Shift to suppress).
@@ -156,7 +184,9 @@ quest reward value (QuestieDB item `questRewards` + item class/subclass for weap
 1. Install Git, Python 3.10+, and the Visual Studio Build Tools ("Desktop development with C++").
 2. `git clone git@github.com:muffins/levelpath.git` and `git clone https://github.com/Questie/QuestieDB.git`
    side by side; `git -C QuestieDB checkout <sha from levelpath/questiedb.ref>`.
-3. In `levelpath`: `python tools\bootstrap.py` (from a Developer Command Prompt if hererocks cannot find
-   the compiler), then `python tools\test.py`.
+3. In `levelpath`: `python tools\bootstrap.py` (finds MSVC with vswhere; run it from a normal terminal, since
+   Claude Code sets `NoDefaultCurrentDirectoryInExePath=1`, which breaks hererocks), then `python tools\test.py`.
+   Shell: PowerShell 7 + native *nix tools from winget (busybox-w32, uutils, ripgrep, fd, jq, less, gh);
+   Git Bash does not run on this box (mandatory ASLR). See CLAUDE.md.
 4. Data pack: `.venv\Scripts\python -m levelpath_pipeline build --questiedb ..\QuestieDB --faction Horde --run-export`.
 5. Install: `.venv\Scripts\python tools\deploy.py`, or just extract the release zip into AddOns.

@@ -47,7 +47,7 @@ describe("Boot and slash commands", function()
     api.fire("PLAYER_LEVEL_UP", 27)
     api.advance(100)
     assert.equal(0, count)
-    api.advance(LP.REFRESH_DEBOUNCE_MS)
+    api.advance(LP.App.REFRESH_DEBOUNCE_MS)
     assert.equal(1, count)
     assert.equal(27, LP.runtime.ctx.level)
   end)
@@ -65,6 +65,22 @@ describe("Boot and slash commands", function()
     assert.equal(1, #dumps)
     assert.equal("after dungeon", dumps[1].label)
     assert.equal(26, dumps[1].context.level)
+  end)
+
+  it("/lp dump clear forgets saved contexts", function()
+    api.fire("PLAYER_LOGIN")
+    api.slash("dump one")
+    api.slash("dump two")
+    api.slash("dump clear")
+    assert.matches("removed 2 saved contexts", lastPrint())
+    assert.same({}, api.LevelPathCharDB.dumps)
+  end)
+
+  it("registers progress and loading-screen events", function()
+    local frame = api.frames[1]
+    for _, event in ipairs({ "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+      assert.is_true(frame.events[event], event)
+    end
   end)
 
   it("/lp spec overrides and restores spec detection", function()

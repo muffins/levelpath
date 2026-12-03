@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: LevelPath
 ## Notes: Plans the most XP-per-hour route from your live character and tells you when to change zones.
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariables: LevelPathDB
 ## SavedVariablesPerCharacter: LevelPathCharDB
 ## OptionalDeps: Questie, TomTom
@@ -29,12 +29,16 @@ Planner\Geography.lua
 Planner\QuestEstimate.lua
 Planner\ZoneScorer.lua
 Planner\Route.lua
+Planner\Simulator.lua
 Planner\Progress.lua
 
-# Presentation helpers: pure formatting.
-UI\ZoneReport.lua
-UI\StepFormat.lua
-UI\ArrowMath.lua
+# Format: pure text and display models, no WoW API (unit-tested).
+Format\ZoneReport.lua
+Format\StepFormat.lua
+Format\ArrowMath.lua
+Format\Panel.lua
+
+# UI: frames, drawn from Format models through the injected api table.
 UI\StepFrame.lua
 
 # Adapters: the only code that calls the WoW API (through an injected api table).
@@ -43,10 +47,14 @@ Adapters\ContextReader.lua
 Adapters\WowEvents.lua
 Adapters\DataPack.lua
 Adapters\Geometry.lua
-Adapters\Waypoint.lua
 
-# App: connects planning to the screen.
+# Integrations: optional other addons (each one does nothing when its addon is missing).
+Integrations\TomTom.lua
+
+# App: the running addon. Runtime (refresh, data, zone planning), Guide (route and frame), Commands.
+App\Runtime.lua
 App\Guide.lua
+App\Commands.lua
 
-# Bootstrap: wires everything up in the game.
+# Bootstrap: wires game events to the app.
 LevelPath.lua

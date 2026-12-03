@@ -17,13 +17,22 @@ function Guide.Init(rt)
   }
 end
 
----Bring back the route saved before a /reload or logout.
+---Bring back the route saved before a /reload or logout, if it is still well formed. Whether it was
+---built from the data pack that is loaded now is checked once the pack is loaded (NeedsReplan).
 function Guide.Restore(rt)
   local char = rt.api.LevelPathCharDB
-  if char and type(char.route) == "table" and type(char.route.steps) == "table" then
-    rt.route = char.route
-    rt.route.skipped = rt.route.skipped or {}
+  local route = type(char) == "table" and char.route or nil
+  if route == nil then
+    return
   end
+  local ok, reason = LP.Route.IsWellFormed(route)
+  if not ok then
+    LP.App.Print(rt, "the saved route was unreadable (" .. tostring(reason) .. "); planning a new one.")
+    char.route = nil
+    return
+  end
+  rt.route = route
+  rt.route.skipped = rt.route.skipped or {}
 end
 
 local function save(rt)
@@ -31,14 +40,48 @@ local function save(rt)
   char.route = rt.route
 end
 
----Should a new route be built? (No route, asked to, levelled up, finished, or the advice moved on.)
+-- Re-plan when the character is this far (in levels' worth of XP) ahead of what the route expected
+-- at its current step: XP from a dungeon or a group makes quests grayer and opens new ones.
+Guide.DRIFT_LEVELS = 0.5
+
+---Is the character well ahead of the route's prediction? Never while in an instance or on an
+---unknown map (the check happens on the way out, when the loading screen refreshes the context).
+---@return boolean drifted, number|nil ahead XP ahead of the plan
+function Guide.Drifted(rt, ctx)
+  local route, world = rt.route, rt.world
+  if not (route and world and ctx and route.expect) then
+    return false, nil
+  end
+  if not LP.World.ZoneForMap(world, ctx.mapId) then
+    return false, nil
+  end
+  local xpFor = LP.Simulator.XpFor(ctx, LP.App.ProfilesFor(ctx), LP.Store.ObservedXpMax(rt.api, ctx.version))
+  local current = LP.Progress.Current(route.steps, ctx, world, route.skipped)
+  local ahead = LP.Simulator.Ahead(route, ctx, xpFor, current)
+  local level = xpFor(ctx.level)
+  if not (ahead and level) then
+    return false, ahead
+  end
+  return ahead > Guide.DRIFT_LEVELS * level, ahead
+end
+
+---Should a new route be built? (No route, asked to, built from other data, drifted from its XP
+---prediction or past the levels it planned for, finished, or the advice moved on.)
 function Guide.NeedsReplan(rt, ctx, zones)
   local route = rt.route
   if not route or rt.guide.replanRequested then
     return true
   end
-  if route.level ~= ctx.level then
+  if rt.world and route.pack ~= LP.World.PackId(rt.world) then
     return true
+  end
+  if route.expect then
+    -- Levelling up along the plan is expected; only drifting from it, or outgrowing it, is not.
+    if ctx.level < route.level or ctx.level > (route.untilLevel or route.level) or Guide.Drifted(rt, ctx) then
+      return true
+    end
+  elseif route.level ~= ctx.level then
+    return true -- a route from before the simulator: plan again after every level, as before
   end
   if not LP.Progress.Current(route.steps, ctx, rt.world, route.skipped) then
     return true
@@ -77,6 +120,7 @@ function Guide.Plan(rt, ctx, zones)
     Guide.Render(rt, ctx)
     return false
   end
+  local profiles = LP.App.ProfilesFor(ctx)
   local advice = zones.advice
   local moving = advice and advice.action == "move" and advice.best and advice.best.zone == target
   local input = {
@@ -88,12 +132,14 @@ function Guide.Plan(rt, ctx, zones)
     grindRate = score.grindRate,
     grindPoint = score.grindPoint,
     hub = score.hub,
+    logCap = ctx.questLogMax or profiles.version.questLogSize,
+    observedXp = LP.Store.ObservedXpMax(rt.api, ctx.version),
   }
-  local profiles = LP.ProfilesFor(ctx)
   rt.scheduler:Run("route", function(checkpoint)
     return LP.Route.Build(ctx, world, profiles, input, { checkpoint = checkpoint })
   end, function(plan)
     plan.skipped = {}
+    plan.pack = LP.World.PackId(world)
     rt.route = plan
     save(rt)
     rt.bus:Emit("LP_ROUTE_UPDATED", plan)
@@ -125,7 +171,10 @@ function Guide.View(rt)
     onMoved = function(point, relativePoint, x, y)
       LP.Store.SetSetting(api, "frame", { point = point, relativePoint = relativePoint, x = x, y = y })
     end,
-  }, saved)
+    onMinimize = function(minimized)
+      LP.Store.SetSetting(api, "minimized", minimized or nil)
+    end,
+  }, type(saved) == "table" and saved or nil, LP.Store.GetSetting(api, "minimized"))
   if LP.Store.GetSetting(api, "hidden") then
     rt.view:Hide()
   end
@@ -155,7 +204,7 @@ function Guide.Render(rt, ctx)
   local view = Guide.View(rt)
   local world = rt.world
   if not world then
-    view:SetSteps("No quest data: install " .. LP.DataPack.Name(ctx.faction) .. " (see README).", {})
+    view:SetMessage("No quest data", "Install " .. LP.DataPack.Name(ctx.faction) .. " (see README).")
     view:SetStatus("Level " .. ctx.level)
     view:SetAdvice(nil)
     view:SetArrow(nil)
@@ -163,25 +212,20 @@ function Guide.Render(rt, ctx)
     return
   end
   if not rt.route then
-    view:SetSteps("Planning your route...", {})
+    view:SetMessage("Planning your route...", "")
     view:SetStatus(statusLine(rt, ctx))
     rt.guide.current = nil
     return
   end
-  local route = rt.route
-  local upcoming = LP.Progress.Upcoming(route.steps, ctx, world, route.skipped, 1 + LP.StepFrame.UPCOMING)
-  local current = upcoming[1]
+  local model = LP.Panel.Build(rt.route, ctx, world)
+  local current = model.current
   rt.guide.current = current
-  local rest = {}
-  for i = 2, #upcoming do
-    rest[#rest + 1] = LP.StepFormat.Text(upcoming[i], ctx, world)
-  end
-  local currentText = current and LP.StepFormat.Text(current, ctx, world) or "Route finished; planning the next one..."
-  view:SetSteps(currentText, rest)
+  view:SetPanel(model)
   view:SetStatus(statusLine(rt, ctx))
   view:SetAdvice(rt.zones and LP.ZoneReport.AdviceLine(rt.zones.advice, world) or nil)
 
-  rt.guide.usingTomTom = current and current.point and rt.guide.waypoint:Set(world, current.point, currentText) or false
+  local title = current and LP.StepFormat.Text(current, ctx, world) or nil
+  rt.guide.usingTomTom = current and current.point and rt.guide.waypoint:Set(world, current.point, title) or false
   if not rt.guide.usingTomTom then
     rt.guide.waypoint:Clear()
   end
@@ -202,15 +246,23 @@ function Guide.Skip(rt)
   return current
 end
 
+---Ask for a new route. The runtime re-reads the character and re-ranks zones, then OnZones plans.
 function Guide.Replan(rt)
   rt.guide.replanRequested = true
-  LP.Refresh("replan")
+  rt.bus:Emit("LP_REPLAN_REQUESTED")
+end
+
+---Re-plan with the context just read (no second read): flag it, and re-rank zones on this update.
+function Guide.RequestReplan(rt)
+  rt.guide.replanRequested = true
+  rt.rescoreRequested = true
 end
 
 ---Per-frame update of the built-in arrow (throttled). Not used while TomTom shows the waypoint.
 function Guide.Tick(rt)
   local view, current, world = rt.view, rt.guide.current, rt.world
-  if not (view and world and current and current.point) or rt.guide.usingTomTom or not view:IsShown() then
+  if not (view and world and current and current.point) or rt.guide.usingTomTom or not view:IsShown()
+    or view.minimized then
     return
   end
   local now = rt.api.debugprofilestop()

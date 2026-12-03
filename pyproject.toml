@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "levelpath"
-version = "0.4.0"
+version = "0.5.0"
 description = "Offline data pipeline and dev tools for the LevelPath WoW addon"
 requires-python = ">=3.10"
 
@@ -26,4 +26,4 @@ src = ["pipeline", "tools", "tests/python"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["levelpath_pipeline", "conftest", "addons_dir", "deploy", "package"]
+known-first-party = ["levelpath_pipeline", "conftest", "addons_dir", "bootstrap", "deploy", "package"]

@@ -10,14 +10,25 @@ Design doc: see the "Leveling Route Addon — Design Doc" artifact.
 
 Milestones 1–4: skeleton and tests, data pipeline, zone advice, and step-by-step routing.
 
-- **Step frame** (drag to move): the current step, the next three, zone advice, a status line with
-  estimated XP/hour, an arrow with distance, and Skip / Replan buttons. Progress is worked out from
-  your quest log every time, so detours, dungeons and /reload never desync it. With TomTom installed
-  the waypoint goes to TomTom's arrow instead.
-- **Re-planning**: a new route is built at first login, after a level-up, when the route is finished,
-  when the zone advice points somewhere new, or on `/lp replan`. Otherwise the saved route is kept.
+- **Guide frame** (drag to move): the current quest's title as a heading with a plain instruction
+  under it ("Turn it in to Grunt Logmar (52, 31)."), then a checklist for the current stop (a quest
+  giver, or an area of objectives). The current step is yellow, finished ones are struck through,
+  and later stops follow as "Then: turn in 2, accept 3 at ..." lines. The route respects the quest
+  log's size, so it sends you back to turn in before taking more. Also: zone advice, estimated
+  XP/hour, an arrow with distance, Skip / Replan, and a `-` button that collapses the frame to its
+  title bar. Progress comes from your quest log on every quest-log update, so the guide moves on by
+  itself, and detours, dungeons and /reload never desync it. With TomTom installed the waypoint goes
+  to TomTom's arrow instead.
+- **Planning ahead**: routes predict your XP step by step, so they run past the next level and pick up
+  quests that open at a level you will reach on the way (behind a "Reach level N" step that is skipped
+  when you are on track).
+- **Re-planning**: a new route is built at first login, when the route is finished, when you get well
+  ahead of its XP prediction (a dungeon, a group; checked when you leave the instance), when the zone
+  advice points somewhere new, when the data pack changes, or on `/lp replan`. Levelling up along the
+  route keeps it. Objective progress alone never re-ranks zones.
 - **Commands**: `/lp` status, `/lp route` next steps, `/lp skip`, `/lp replan`, `/lp show`, `/lp hide`,
-  `/lp zones` zone ranking, `/lp dump [label]` save context for tests, `/lp spec arms|fury|prot|auto`.
+  `/lp min` collapse/expand, `/lp zones` zone ranking, `/lp dump [label]` save context for tests,
+  `/lp dump clear`, `/lp spec arms|fury|prot|auto`.
 - **Not yet**: auto-accept/turn-in in quest dialogs, flight paths and hearthstone in routes, session
   XP/hour reports for tuning (milestones 5–6).
 - **Unverified in game**: the frame layout, the built-in arrow's direction convention (TomTom is the safe
@@ -31,10 +42,12 @@ addon/LevelPath/        the addon (Lua 5.1)
   Profiles/             the only code that knows specific classes, factions, races, game versions
   Model/                pure: PlayerContext
   Planner/              pure: eligibility, geography, quest estimates, zone scoring; never names a class or faction
-  UI/                   step text and arrow math (pure), and the step frame
-  App/                  Guide: connects planning to the frame, waypoint and arrow
+  Format/               pure: step text, zone report, arrow math, the guide panel model
+  UI/                   the guide frame (draws a Format/Panel model)
   Adapters/             the only code that calls the WoW API, always through an injected `api` table
-  LevelPath.lua         bootstrap
+  Integrations/         optional addons (TomTom)
+  App/                  Runtime (refresh, data, zone planning), Guide (route + frame), Commands (/lp)
+  LevelPath.lua         bootstrap: wires game events to the app
 pipeline/               Python: QuestieDB export -> normalized data -> Lua data pack
 tests/lua/              busted: unit/, contract/ (every profile), mocks/ (fake WoW API)
 tests/python/           pytest
@@ -51,8 +64,7 @@ python tools/test.py --watch  # rerun on every save
 ```
 
 Building Lua needs a C compiler: gcc/make on Linux; on Windows the Visual Studio Build Tools
-("Desktop development with C++"); run the bootstrap from a "Developer Command Prompt" if hererocks
-cannot find the compiler.
+("Desktop development with C++"). The bootstrap finds them with `vswhere`, so a normal terminal works.
 
 ## Install into the game
 
@@ -71,7 +83,7 @@ python tools/deploy.py             # copy addon/LevelPath* and build/addon/Level
 The AddOns folder is found in this order: `--addons-dir PATH`, the `LEVELPATH_ADDONS_DIR` environment
 variable, then the default:
 
-- Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`
+- Windows: `C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns`
 - Linux (Steam/Proton): `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`
 
 Deploy only writes folders named `LevelPath*` and never touches other addons.
@@ -91,7 +103,8 @@ git clone https://github.com/Questie/QuestieDB.git ../QuestieDB
 ```
 
 On Windows use `.venv\Scripts\python`. `--run-export` runs QuestieDB's exporter for you with this
-repo's Lua. The pack is written to `build/addon/LevelPath_Data_Horde/` (about 2.6 MB for Horde) and
+repo's Lua, but only when the checkout is exactly the commit in `questiedb.ref` with no local changes
+(it runs that repo's code; `--allow-unpinned` overrides after you have reviewed it). The pack is written to `build/addon/LevelPath_Data_Horde/` (about 2.6 MB for Horde) and
 `tools/deploy.py` installs it with the addon. `build/` is not committed, so build the pack on each
 machine you deploy from (or copy the folder over).
 

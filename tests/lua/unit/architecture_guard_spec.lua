@@ -3,7 +3,12 @@
 --   * Planner never mentions a specific class, faction or race; that knowledge lives in Profiles.
 local addon = require("helpers.addon")
 
-local PURE_DIRS = { "Core/", "Model/", "Profiles/", "Planner/" }
+local PURE_DIRS = { "Core/", "Model/", "Profiles/", "Planner/", "Format/" }
+
+-- The running app's state and entry points; pure code gets what it needs as arguments instead.
+local APP_PATTERNS = {
+  "LP%.runtime", "LP%.App%f[^%w_]", "LP%.Guide%f[^%w_]", "LP%.Commands%f[^%w_]", "LP%.Boot%f[^%w_]",
+}
 
 -- WoW API names (and patterns) that must not appear in pure modules.
 local WOW_API_PATTERNS = {
@@ -66,6 +71,29 @@ describe("architecture guard", function()
       end
     end)
   end
+
+  for _, dir in ipairs(PURE_DIRS) do
+    it(dir .. " never reaches into the running app", function()
+      for _, rel in ipairs(filesUnder(dir)) do
+        local code = codeOnly(addon.readFile(addon.ROOT .. rel))
+        for _, pattern in ipairs(APP_PATTERNS) do
+          assert.is_nil(code:find(pattern), rel .. " references the app via " .. pattern)
+        end
+      end
+    end)
+  end
+
+  it("Adapters/ and Integrations/ never reach into the running app either", function()
+    local files = filesUnder("Adapters/")
+    for _, rel in ipairs(filesUnder("Integrations/")) do files[#files + 1] = rel end
+    assert.is_true(#files > 0)
+    for _, rel in ipairs(files) do
+      local code = codeOnly(addon.readFile(addon.ROOT .. rel))
+      for _, pattern in ipairs(APP_PATTERNS) do
+        assert.is_nil(code:find(pattern), rel .. " references the app via " .. pattern)
+      end
+    end
+  end)
 
   it("Planner/ never names a specific class, faction, race or spec", function()
     for _, rel in ipairs(filesUnder("Planner/")) do

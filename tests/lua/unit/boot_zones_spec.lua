@@ -58,7 +58,7 @@ describe("zone advice in game", function()
 
     local count = #api.printed
     api.fire("QUEST_ACCEPTED", 1)
-    api.advance(LP.REFRESH_DEBOUNCE_MS + 16)
+    api.advance(LP.App.REFRESH_DEBOUNCE_MS + 16)
     settle()
     for i = count + 1, #api.printed do
       assert.is_nil(api.printed[i]:find("looks", 1, true), "advice should not repeat")

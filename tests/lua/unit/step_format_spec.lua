@@ -45,6 +45,30 @@ describe("StepFormat", function()
     assert.equal("Grind until level 27", S.Text({ kind = "GRIND", key = "GRIND:27", untilLevel = 27 }, c, world))
   end)
 
+  it("splits a step into a title and a plain instruction for the guide frame", function()
+    local c = F.context(LP)
+    local accept = step("ACCEPT", 202, { targetKind = "npc", targetId = 1101, point = { zone = 406, x = 40, y = 60 } })
+    assert.equal("Kobold Camp", S.Title(accept, world))
+    assert.equal("Accept the quest from Stonetalon Giver (Stonetalon Mountains 40, 60).", S.Instruction(accept, c, world))
+    assert.equal("Accept Kobold Camp", S.Short(accept, world))
+
+    local turnin = step("TURNIN", 104, { targetKind = "npc", targetId = 1001, point = { zone = 17, x = 52, y = 31 } })
+    assert.equal("Turn it in to Barrens Giver (52, 31).", S.Instruction(turnin, c, world))
+    assert.equal("Turn in Harpy Raiders Again", S.Short(turnin, world))
+
+    local objective = step("OBJECTIVE", 203)
+    assert.equal("Kill Kobold, collect Kobold Candle from Kobold.", S.Instruction(objective, c, world))
+    assert.equal("Do Kobold Candles", S.Short(objective, world))
+
+    local travel = { kind = "GOTO", key = "GOTO:406", zone = 406, point = { zone = 406, x = 40, y = 60 } }
+    assert.equal("Travel to Stonetalon Mountains", S.Title(travel, world))
+    assert.equal("Head to Stonetalon Mountains (Stonetalon Mountains 40, 60).", S.Instruction(travel, c, world))
+
+    local grind = { kind = "GRIND", key = "GRIND:27", untilLevel = 27 }
+    assert.equal("Grind to level 27", S.Title(grind, world))
+    assert.equal("Kill mobs until you reach level 27.", S.Instruction(grind, c, world))
+  end)
+
   it("falls back to IDs for unknown quests and NPCs", function()
     assert.equal("Accept quest 9999", S.Text(step("ACCEPT", 9999), F.context(LP), world))
   end)
