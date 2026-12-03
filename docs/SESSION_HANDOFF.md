@@ -53,7 +53,7 @@ Real Horde pack from QuestieDB `8c4574e`: 3962 quests, 3747 NPCs, 785 objects, 9
 about 2.6 MB, 0 errors, ~1925 warnings (mostly: prerequisites pointing at non-Horde quests, NPCs without
 spawns, ~930 quests whose collect items have no located source).
 
-**Addon (`addon/LevelPath/`, interface 16001, version 0.4.0)**
+**Addon (`addon/LevelPath/`, interface 16001, version 0.5.0)**
 
 | Layer | Modules |
 |---|---|
@@ -61,20 +61,33 @@ spawns, ~930 quests whose collect items have no located source).
 | Profiles | Races, Registry (contracts), Class/_Base (parameterized) + Warrior (spec-aware), Faction/Horde, Version/Classic + Forever |
 | Model (pure) | Context (PlayerContext), World (pack + geometry, indexes) |
 | Planner (pure) | Eligibility, Geography, QuestEstimate, ZoneScorer, Route, Progress |
-| UI | ZoneReport, StepFormat, ArrowMath (pure); StepFrame (frame) |
-| Adapters | Store, ContextReader, WowEvents, DataPack, Geometry, Waypoint (TomTom) |
-| App | Guide (when to re-plan, render progress, arrow) |
+| Format (pure) | ZoneReport, StepFormat (title/instruction/short), ArrowMath, Panel (guide display model) |
+| UI | StepFrame (draws a Panel model; minimize, strike-through, state colors) |
+| Adapters | Store (schema + migrations), ContextReader, WowEvents, DataPack (validated, global cleared), Geometry |
+| Integrations | TomTom (`LP.Waypoint`) |
+| App | Runtime (refresh, context diff, data, zone planning), Guide (route + frame), Commands (`/lp`) |
 
-Behavior in game: step frame (current step + next 3, advice, status with XP/hour, arrow + distance,
-Skip/Replan); zone advice in chat once per change; `/lp`, `/lp route`, `/lp skip`, `/lp replan`,
-`/lp show|hide`, `/lp zones`, `/lp dump [label]`, `/lp spec arms|fury|prot|auto`. A new route is built
-at first login, after a level-up, when finished, when advice points to a new zone, or on `/lp replan`;
-otherwise the saved route is kept and progress is recomputed from the quest log.
+Behavior in game: guide frame (quest title heading + plain instruction, a checklist for the current stop
+with the current step yellow and finished steps struck through, "Then: ..." lines for later stops, advice,
+status with XP/hour, arrow + distance, Skip/Replan, a minimize button); zone advice in chat once per change;
+`/lp`, `/lp route`, `/lp skip`, `/lp replan`, `/lp show|hide|min`, `/lp zones`, `/lp dump [label]`,
+`/lp dump clear`, `/lp spec arms|fury|prot|auto`. A new route is built at first login, after a level-up, when
+finished, when advice points to a new zone, when the data pack changed, or on `/lp replan`; otherwise the
+saved route is kept and progress is recomputed from the quest log (`QUEST_LOG_UPDATE`, 250 ms debounce).
+Routes respect the quest log size (Classic 20), which forces turn-in checkpoints; steps are grouped into
+stops (town = same giver within 60 yd, field = objectives within 250 yd, travel, grind).
+
+**0.5.0 (pre-M5 feedback, branch `pre-m5-feedback`)**: the guide-style frame above, quest-log cap, stops,
+`Format/` layer, App split (Runtime/Guide/Commands talking over the bus), progress-only refreshes that do not
+re-score zones (`Context.Diff`), `QUEST_LOG_UPDATE`/`PLAYER_XP_UPDATE`/`PLAYER_ENTERING_WORLD` handling,
+SavedVariables schema 2 (drops 0.4 routes), pack id on routes, data pack validation, faster `Route.Improve`
+(distance matrix, in-place scoring), CI actions pinned by SHA with a write token only in the release job,
+`--run-export` refusing an unpinned QuestieDB (`--allow-unpinned`), native-tools Windows setup.
 
 **Tooling**: bootstrap, test runner (with `--watch`), deploy, package; CI (`ci.yml`, Ubuntu + Windows),
 release packaging (`package.yml`).
 
-**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest, luacheck and ruff clean,
+**Tests at handoff**: 251 busted (1 pending on purpose: mob XP), 86 pytest (0.5.0: 307 busted, 91 pytest), luacheck and ruff clean,
 green on Ubuntu and Windows CI.
 
 ## 4. Verified facts and their sources
@@ -140,7 +153,9 @@ Milestones from the design doc, with what is already partly done:
    change, `/lp replan`; progress from the live log; session turn-ins merged into the context. To do:
    - Simulator: walk the plan forward across levels so the route spans more than one zone/level.
    - Drift handling: detect XP gained outside the plan (dungeon/group) and re-plan when leaving the
-     instance or group (events: `PLAYER_ENTERING_WORLD`, `GROUP_ROSTER_UPDATE`).
+     instance or group. `Context.Diff` already reports `xpGained` and `PLAYER_ENTERING_WORLD` refreshes;
+     still to do: `GROUP_ROSTER_UPDATE` and comparing gained XP against the plan.
+   - Simulator should also model level gates at turn-in (a quest that unlocks only at the next level).
    - Golden scenario tests from real `/lp dump` contexts (`tests/lua/scenarios/` is still empty).
 2. **Milestone 6: tuning.** Session report (`/lp report`: actual vs. estimated XP/hour), record kills to verify
    mob XP, fit the time model; flight paths and hearthstone in routes; optional auto-accept/turn-in for
@@ -156,7 +171,9 @@ quest reward value (QuestieDB item `questRewards` + item class/subclass for weap
 1. Install Git, Python 3.10+, and the Visual Studio Build Tools ("Desktop development with C++").
 2. `git clone git@github.com:muffins/levelpath.git` and `git clone https://github.com/Questie/QuestieDB.git`
    side by side; `git -C QuestieDB checkout <sha from levelpath/questiedb.ref>`.
-3. In `levelpath`: `python tools\bootstrap.py` (from a Developer Command Prompt if hererocks cannot find
-   the compiler), then `python tools\test.py`.
+3. In `levelpath`: `python tools\bootstrap.py` (finds MSVC with vswhere; run it from a normal terminal, since
+   Claude Code sets `NoDefaultCurrentDirectoryInExePath=1`, which breaks hererocks), then `python tools\test.py`.
+   Shell: PowerShell 7 + native *nix tools from winget (busybox-w32, uutils, ripgrep, fd, jq, less, gh);
+   Git Bash does not run on this box (mandatory ASLR). See CLAUDE.md.
 4. Data pack: `.venv\Scripts\python -m levelpath_pipeline build --questiedb ..\QuestieDB --faction Horde --run-export`.
 5. Install: `.venv\Scripts\python tools\deploy.py`, or just extract the release zip into AddOns.

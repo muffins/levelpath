@@ -21,12 +21,74 @@ describe("StepFrame", function()
     assert.same({ "CENTER", api.UIParent, "CENTER", 10, 20 }, { point, parent, rel, x, y })
   end)
 
-  it("shows the current step and up to three upcoming ones, clearing old lines", function()
-    view:SetSteps("Accept A", { "B", "C", "D" })
-    assert.equal("Accept A", view.current:GetText())
-    assert.same({ "B", "C", "D" }, { view.upcoming[1]:GetText(), view.upcoming[2]:GetText(), view.upcoming[3]:GetText() })
-    view:SetSteps("Next", { "only one" })
-    assert.same({ "only one", "", "" }, { view.upcoming[1]:GetText(), view.upcoming[2]:GetText(), view.upcoming[3]:GetText() })
+  local function model(lines)
+    return { heading = "Kobold Camp", instruction = "Kill Kobold (35, 65).", section = "At Giver (40, 60)",
+             lines = lines }
+  end
+
+  it("draws heading, instruction, section and checklist, clearing old lines", function()
+    view:SetPanel(model({ { text = "Accept A", state = "done" }, { text = "Accept B", state = "current" },
+                          { text = "Then: C", state = "next" } }))
+    assert.equal("Kobold Camp", view.heading:GetText())
+    assert.equal("Kill Kobold (35, 65).", view.instruction:GetText())
+    assert.equal("At Giver (40, 60)", view.section:GetText())
+    assert.same({ "Accept A", "Accept B", "Then: C" }, { view.lines[1]:GetText(), view.lines[2]:GetText(), view.lines[3]:GetText() })
+    view:SetPanel(model({ { text = "only one", state = "todo" } }))
+    assert.equal("only one", view.lines[1]:GetText())
+    assert.equal("", view.lines[2]:GetText())
+    assert.is_nil(rawget(view.lines[2], "state"))
+  end)
+
+  it("strikes through done lines only, sized to the text", function()
+    view:SetPanel(model({ { text = "Accept A", state = "done" }, { text = "Accept B", state = "current" } }))
+    assert.is_true(view.strikes[1].shown)
+    assert.equal(#"Accept A" * 6, view.strikes[1].width)
+    assert.is_false(view.strikes[2].shown)
+    view:SetPanel(model({ { text = "Accept B", state = "current" } }))
+    assert.is_false(view.strikes[1].shown)
+  end)
+
+  it("colors lines by state: current yellow, done and later stops gray", function()
+    view:SetPanel(model({ { text = "A", state = "done" }, { text = "B", state = "current" },
+                          { text = "C", state = "todo" }, { text = "D", state = "next" } }))
+    assert.same(LP.StepFrame.COLORS.done, view.lines[1].color)
+    assert.same({ 1, 0.82, 0 }, view.lines[2].color)
+    assert.same(LP.StepFrame.COLORS.todo, view.lines[3].color)
+    assert.same(LP.StepFrame.COLORS.next, view.lines[4].color)
+  end)
+
+  it("minimizes to its title bar and back, keeping the arrow state", function()
+    local toggles = {}
+    view = LP.StepFrame.Create(api, {
+      onSkip = function() end, onReplan = function() end, onMoved = function() end,
+      onMinimize = function(m) toggles[#toggles + 1] = m end,
+    })
+    view:SetPanel(model({ { text = "Accept A", state = "done" } }))
+    view:SetArrow(0.5, 10)
+    view.minimize:Click()
+    assert.same({ true }, toggles)
+    assert.equal(LP.StepFrame.MINIMIZED_HEIGHT, view.frame.height)
+    assert.is_false(view.heading.shown)
+    assert.is_false(view.skip.shown)
+    assert.is_false(view.arrow.shown)
+    assert.is_false(view.strikes[1].shown)
+    assert.equal("LevelPath: Kobold Camp", view.title:GetText())
+    view:SetArrow(0.7, 12) -- updates while minimized stay hidden
+    assert.is_false(view.arrow.shown)
+    view.minimize:Click()
+    assert.same({ true, false }, toggles)
+    assert.equal(LP.StepFrame.HEIGHT, view.frame.height)
+    assert.is_true(view.heading.shown)
+    assert.is_true(view.arrow.shown)
+    assert.is_true(view.strikes[1].shown)
+    assert.equal("LevelPath", view.title:GetText())
+  end)
+
+  it("can start minimized", function()
+    view = LP.StepFrame.Create(api, { onSkip = function() end, onReplan = function() end, onMoved = function() end },
+      nil, true)
+    assert.is_true(view.minimized)
+    assert.equal(LP.StepFrame.MINIMIZED_HEIGHT, view.frame.height)
   end)
 
   it("rotates the arrow and shows distance, or hides it", function()

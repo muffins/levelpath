@@ -84,3 +84,50 @@ function StepFormat.Text(step, ctx, world)
   end
   return tostring(step.key)
 end
+
+---The heading for a step in the guide frame: the quest's title, or what to do for other steps.
+function StepFormat.Title(step, world)
+  if step.kind == K.GOTO then
+    return "Travel to " .. LP.World.ZoneName(world, step.zone)
+  elseif step.kind == K.GRIND then
+    return "Grind to level " .. step.untilLevel
+  elseif step.quest then
+    return questName(world, step.quest)
+  end
+  return tostring(step.key)
+end
+
+---The plain instruction under the heading: what to do and where, without repeating the title.
+function StepFormat.Instruction(step, ctx, world)
+  local currentZone = LP.World.ZoneForMap(world, ctx.mapId)
+  local where = StepFormat.Where(world, step.point, currentZone)
+  if step.kind == K.ACCEPT then
+    local who = entityName(world, step.targetKind, step.targetId)
+    return "Accept the quest" .. (who and (" from " .. who) or "") .. where .. "."
+  elseif step.kind == K.OBJECTIVE then
+    local quest = world.quests[step.quest] or { id = step.quest }
+    local text = objectiveText(ctx, world, quest)
+    return (text ~= "" and (text:sub(1, 1):upper() .. text:sub(2)) or "Complete the objectives") .. where .. "."
+  elseif step.kind == K.TURNIN then
+    local who = entityName(world, step.targetKind, step.targetId)
+    return "Turn it in" .. (who and (" to " .. who) or "") .. where .. "."
+  elseif step.kind == K.GOTO then
+    return "Head to " .. LP.World.ZoneName(world, step.zone) .. where .. "."
+  elseif step.kind == K.GRIND then
+    return "Kill mobs" .. (step.point and (" around" .. where) or "") .. " until you reach level "
+      .. step.untilLevel .. "."
+  end
+  return ""
+end
+
+---A short checklist line for a step (no coordinates).
+function StepFormat.Short(step, world)
+  if step.kind == K.ACCEPT then
+    return "Accept " .. questName(world, step.quest)
+  elseif step.kind == K.OBJECTIVE then
+    return "Do " .. questName(world, step.quest)
+  elseif step.kind == K.TURNIN then
+    return "Turn in " .. questName(world, step.quest)
+  end
+  return StepFormat.Title(step, world)
+end

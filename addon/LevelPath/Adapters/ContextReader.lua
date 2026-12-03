@@ -89,6 +89,19 @@ function Reader.ReadQuestLog(api)
   return {}
 end
 
+---How many quests the log can hold, from the client when it says (modern API), else nil.
+---@return number|nil
+function Reader.ReadQuestLogMax(api)
+  local QL = api.C_QuestLog
+  if QL and QL.GetMaxNumQuestsCanAccept then
+    local n = QL.GetMaxNumQuestsCanAccept()
+    if type(n) == "number" and n > 0 then
+      return n
+    end
+  end
+  return nil
+end
+
 ---@return table completed [questId] = true
 ---@return boolean known false when the client offers no completed-quest list
 function Reader.ReadCompleted(api)
@@ -181,6 +194,7 @@ function Reader.Read(api, settings)
     questLog = questLog,
     completed = completed,
     completedKnown = completedKnown,
+    questLogMax = Reader.ReadQuestLogMax(api),
     capturedAt = api.time and api.time() or nil,
   })
 end

@@ -26,6 +26,7 @@ Registry.CONTRACTS = {
   version = {
     id = "string",
     maxLevel = "number",
+    questLogSize = "number", -- quests the log holds at once (routes never plan beyond it)
     questXP = "function", -- (baseXp, questLevel, playerLevel, opts) -> XP actually awarded
     mobXP = "function", -- (playerLevel, mobLevel, opts) -> XP per kill
     grayLevel = "function", -- (playerLevel) -> highest mob level that gives no XP

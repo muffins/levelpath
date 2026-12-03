@@ -26,6 +26,7 @@ Context.OPTIONAL = {
   questLog = "table", -- [questId] = {complete = bool, objectives = {{done, need, finished}, ...}}
   completed = "table", -- [questId] = true
   completedKnown = "boolean", -- false when the client gave no completed-quest list
+  questLogMax = "number", -- how many quests the log holds, when the client reports it
   capturedAt = "number",
 }
 
@@ -76,6 +77,51 @@ function Context.New(fields)
   ctx.raceBit = LP.Races.Get(ctx.raceId).bit
   ctx.classBit = ctx.classId - 1
   return ctx
+end
+
+local function sortedNewKeys(before, after)
+  local added = {}
+  for id in pairs(after) do
+    if before[id] == nil then
+      added[#added + 1] = id
+    end
+  end
+  table.sort(added)
+  return added
+end
+
+---What changed between two snapshots of the same character. `old` may be nil (first read).
+---Callers use it to tell a cheap progress update (objective counters, a little XP) from a change
+---that invalidates planning (a level, a new completed quest, a quest accepted or dropped).
+---@return table {first, level, spec, map, completedAdded, logAdded, logRemoved, xpGained}
+---  xpGained is nil when it cannot be worked out (first read, or more than one level gained).
+function Context.Diff(old, new)
+  if not old then
+    return { first = true, level = true, spec = true, map = true,
+             completedAdded = {}, logAdded = {}, logRemoved = {}, xpGained = nil }
+  end
+  local xpGained
+  if new.level == old.level then
+    xpGained = new.xp - old.xp
+  elseif new.level == old.level + 1 then
+    xpGained = (old.xpMax - old.xp) + new.xp
+  end
+  return {
+    first = false,
+    level = new.level ~= old.level,
+    spec = new.spec ~= old.spec,
+    map = new.mapId ~= old.mapId,
+    completedAdded = sortedNewKeys(old.completed, new.completed),
+    logAdded = sortedNewKeys(old.questLog, new.questLog),
+    logRemoved = sortedNewKeys(new.questLog, old.questLog),
+    xpGained = xpGained,
+  }
+end
+
+---True when a diff changes what is worth doing (as opposed to progress inside the current plan).
+function Context.ChangesPlan(diff)
+  return diff.first or diff.level or diff.spec or diff.map
+    or #diff.completedAdded > 0 or #diff.logAdded > 0 or #diff.logRemoved > 0
 end
 
 ---One-line human-readable summary for chat output.

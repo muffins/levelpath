@@ -26,6 +26,14 @@ describe("World", function()
     assert.equal("zone 42", LP.World.ZoneName(world, 42))
   end)
 
+  it("identifies the data it was built from", function()
+    local pack = F.pack()
+    pack.meta.source = { questiedb = "8c4574e" }
+    pack.meta.counts = { quests = 3962 }
+    assert.equal("8c4574e:3962", LP.World.PackId(LP.World.New(pack)))
+    assert.equal("unknown:15", LP.World.PackId(world)) -- the fixture has no source: falls back to its size
+  end)
+
   it("requires a pack", function()
     assert.has_error(function() LP.World.New(nil) end)
   end)

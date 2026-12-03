@@ -8,6 +8,9 @@ local Classic = {
   maxLevel = 60,
   -- Lowest quest-XP multiplier, in tenths. Classic bottoms out at 10% for quests far below you.
   questXPFloor = 1,
+  -- Quests the log can hold at once (Classic 1.x: 20). The context reader prefers the client's own
+  -- C_QuestLog.GetMaxNumQuestsCanAccept() when it exists, so a different Forever limit is picked up.
+  questLogSize = 20,
 }
 LP.VersionClassic = Classic
 

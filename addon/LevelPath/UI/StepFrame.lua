@@ -1,25 +1,50 @@
--- The on-screen guide: current step, the next few greyed out, a status line, zone advice, a small
--- arrow with distance, and Skip / Replan buttons. Uses the WoW frame API through `api`.
+-- The on-screen guide. Draws a Format/Panel.lua model:
+--
+--   LevelPath                                    [-]
+--   Kobold Camp                          (arrow) 312 yd     <- heading: the current quest
+--   Kill Kobold (Stonetalon Mountains 35, 65).               <- instruction
+--   At Stonetalon Giver (40, 60)                             <- section: the current stop
+--     Turn in Harpy Raiders Again    (struck through: done)
+--     Accept Kobold Camp             (yellow: current)
+--     Accept Kobold Candles
+--     Then: Kobold Camp, Kobold Candles
+--   advice line
+--   status line                               [Replan] [Skip]
+--
+-- The [-] button collapses the frame to its title bar (showing the current quest) without hiding it.
+-- Uses the WoW frame API through `api`.
 local _, LP = ...
 
 local StepFrame = {}
 LP.StepFrame = StepFrame
 
 StepFrame.WIDTH = 380
-StepFrame.UPCOMING = 3
+StepFrame.HEIGHT = 250
+StepFrame.MINIMIZED_HEIGHT = 28
+StepFrame.LINES = LP.Panel.MAX_LINES
 StepFrame.ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
 
-local function fontString(parent, font)
+-- Text colors per checklist state (r, g, b).
+StepFrame.COLORS = {
+  done = { 0.5, 0.5, 0.5 },
+  current = { 1, 0.82, 0 },
+  todo = { 0.95, 0.95, 0.95 },
+  next = { 0.6, 0.6, 0.6 },
+}
+
+local TEXT_WIDTH = StepFrame.WIDTH - 70
+
+local function fontString(parent, font, wrap)
   local fs = parent:CreateFontString(nil, "OVERLAY", font)
   fs:SetJustifyH("LEFT")
-  fs:SetWidth(StepFrame.WIDTH - 60)
-  fs:SetWordWrap(true)
+  fs:SetWidth(TEXT_WIDTH)
+  fs:SetWordWrap(wrap and true or false)
   return fs
 end
 
-local function button(api, parent, label, onClick)
+local function button(api, parent, label, width, onClick)
   local b = api.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(64, 20)
+  b:SetSize(width, 20)
   b:SetText(label)
   b:SetScript("OnClick", function()
     onClick()
@@ -27,12 +52,21 @@ local function button(api, parent, label, onClick)
   return b
 end
 
----@param handlers {onSkip: fun(), onReplan: fun(), onMoved: fun(point, relativePoint, x, y)}
+local function colorTexture(texture, r, g, b, a)
+  if texture.SetColorTexture then
+    texture:SetColorTexture(r, g, b, a)
+  else
+    texture:SetTexture(r, g, b, a)
+  end
+end
+
+---@param handlers {onSkip: fun(), onReplan: fun(), onMoved: fun(point, relativePoint, x, y), onMinimize: fun(boolean)}
 ---@param saved table|nil {point, relativePoint, x, y}
-function StepFrame.Create(api, handlers, saved)
+---@param minimized boolean|nil start collapsed
+function StepFrame.Create(api, handlers, saved, minimized)
   saved = saved or {}
   local f = api.CreateFrame("Frame", "LevelPathStepFrame", api.UIParent, "BackdropTemplate")
-  f:SetSize(StepFrame.WIDTH, 150)
+  f:SetSize(StepFrame.WIDTH, StepFrame.HEIGHT)
   f:SetPoint(saved.point or "TOP", api.UIParent, saved.relativePoint or "TOP", saved.x or 0, saved.y or -140)
   f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)
@@ -54,48 +88,100 @@ function StepFrame.Create(api, handlers, saved)
     f:SetBackdropColor(0, 0, 0, 0.75)
   end
 
-  local view = { frame = f, upcoming = {} }
+  local view = { frame = f, lines = {}, strikes = {}, body = {}, minimized = false, arrowVisible = false,
+                 headingText = "" }
 
-  view.title = fontString(f, "GameFontNormal")
+  view.title = fontString(f, "GameFontNormal", false)
   view.title:SetPoint("TOPLEFT", 10, -8)
   view.title:SetText("LevelPath")
 
-  view.current = fontString(f, "GameFontHighlight")
-  view.current:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -6)
+  view.minimize = button(api, f, "-", 22, function()
+    view:SetMinimized(not view.minimized)
+    if handlers.onMinimize then
+      handlers.onMinimize(view.minimized)
+    end
+  end)
+  view.minimize:SetPoint("TOPRIGHT", -6, -5)
 
-  local anchor = view.current
-  for i = 1, StepFrame.UPCOMING do
-    local line = fontString(f, "GameFontDisableSmall")
-    line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3)
-    view.upcoming[i] = line
+  local function body(widget)
+    view.body[#view.body + 1] = widget
+    return widget
+  end
+
+  view.heading = body(fontString(f, "GameFontNormalLarge", false))
+  view.heading:SetPoint("TOPLEFT", view.title, "BOTTOMLEFT", 0, -8)
+
+  view.instruction = body(fontString(f, "GameFontHighlight", true))
+  view.instruction:SetPoint("TOPLEFT", view.heading, "BOTTOMLEFT", 0, -4)
+  if view.instruction.SetMaxLines then
+    view.instruction:SetMaxLines(2)
+  end
+
+  view.section = body(fontString(f, "GameFontDisableSmall", false))
+  view.section:SetPoint("TOPLEFT", view.instruction, "BOTTOMLEFT", 0, -6)
+
+  local anchor = view.section
+  for i = 1, StepFrame.LINES do
+    local line = body(fontString(f, "GameFontHighlightSmall", false))
+    line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", i == 1 and 8 or 0, -3)
+    view.lines[i] = line
+    -- Font strings cannot be struck through, so a one-pixel line is drawn across finished steps.
+    local strike = f:CreateTexture(nil, "OVERLAY")
+    colorTexture(strike, 0.75, 0.75, 0.75, 0.9)
+    strike:SetHeight(1)
+    strike:SetPoint("LEFT", line, "LEFT", 0, 0)
+    strike:Hide()
+    view.strikes[i] = strike
     anchor = line
   end
 
-  view.advice = fontString(f, "GameFontNormalSmall")
-  view.advice:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  view.advice = body(fontString(f, "GameFontNormalSmall", true))
+  view.advice:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -8, -6)
 
-  view.status = fontString(f, "GameFontNormalSmall")
-  view.status:SetPoint("BOTTOMLEFT", 10, 8)
+  view.status = body(fontString(f, "GameFontNormalSmall", false))
+  view.status:SetPoint("BOTTOMLEFT", 10, 10)
 
   view.arrow = f:CreateTexture(nil, "ARTWORK")
   view.arrow:SetTexture(StepFrame.ARROW_TEXTURE)
   view.arrow:SetSize(28, 28)
-  view.arrow:SetPoint("TOPRIGHT", -12, -10)
+  view.arrow:SetPoint("TOPRIGHT", -16, -30)
+  view.arrow:Hide()
   view.distance = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   view.distance:SetPoint("TOP", view.arrow, "BOTTOM", 0, -2)
 
-  view.skip = button(api, f, "Skip", handlers.onSkip)
+  view.skip = body(button(api, f, "Skip", 64, handlers.onSkip))
   view.skip:SetPoint("BOTTOMRIGHT", -8, 6)
-  view.replan = button(api, f, "Replan", handlers.onReplan)
+  view.replan = body(button(api, f, "Replan", 64, handlers.onReplan))
   view.replan:SetPoint("RIGHT", view.skip, "LEFT", -4, 0)
 
-  ---@param current string|nil
-  ---@param upcoming string[]
-  function view:SetSteps(current, upcoming)
-    self.current:SetText(current or "")
-    for i = 1, StepFrame.UPCOMING do
-      self.upcoming[i]:SetText(upcoming[i] or "")
+  ---Draw a Format/Panel.lua model.
+  function view:SetPanel(model)
+    self.headingText = model.heading or ""
+    self.heading:SetText(self.headingText)
+    self.instruction:SetText(model.instruction or "")
+    self.section:SetText(model.section or "")
+    local lines = model.lines or {}
+    for i = 1, StepFrame.LINES do
+      local line, strike, item = self.lines[i], self.strikes[i], lines[i]
+      line:SetText(item and item.text or "")
+      local color = StepFrame.COLORS[item and item.state or "todo"] or StepFrame.COLORS.todo
+      line:SetTextColor(color[1], color[2], color[3])
+      local struck = item ~= nil and item.state == "done" and not self.minimized
+      if struck then
+        local width = line.GetStringWidth and line:GetStringWidth() or nil
+        strike:SetWidth(math.min(width or TEXT_WIDTH, TEXT_WIDTH))
+        strike:Show()
+      else
+        strike:Hide()
+      end
+      line.state = item and item.state or nil
     end
+    self:UpdateTitle()
+  end
+
+  ---Plain message in place of a route ("Planning your route...", missing data pack).
+  function view:SetMessage(heading, instruction)
+    self:SetPanel({ heading = heading, instruction = instruction, lines = {} })
   end
 
   function view:SetStatus(text)
@@ -109,18 +195,54 @@ function StepFrame.Create(api, handlers, saved)
   ---Rotate the arrow by `turn` radians (counter-clockwise positive), or hide it when nil.
   function view:SetArrow(turn, yards)
     if turn == nil then
+      self.arrowVisible = false
       self.arrow:Hide()
       self.distance:SetText("")
       return
     end
-    self.arrow:Show()
+    self.arrowVisible = true
     self.arrow:SetRotation(turn)
     self.distance:SetText(math.floor(yards + 0.5) .. " yd")
+    if not self.minimized then
+      self.arrow:Show()
+    end
+  end
+
+  function view:UpdateTitle()
+    if self.minimized and self.headingText ~= "" then
+      self.title:SetText("LevelPath: " .. self.headingText)
+    else
+      self.title:SetText("LevelPath")
+    end
+  end
+
+  ---Collapse to the title bar (still visible and draggable) or expand again.
+  function view:SetMinimized(collapse)
+    self.minimized = collapse and true or false
+    for _, widget in ipairs(self.body) do
+      if self.minimized then widget:Hide() else widget:Show() end
+    end
+    for i, strike in ipairs(self.strikes) do
+      if self.minimized or self.lines[i].state ~= "done" then strike:Hide() else strike:Show() end
+    end
+    if self.minimized or not self.arrowVisible then
+      self.arrow:Hide()
+      self.distance:Hide()
+    else
+      self.arrow:Show()
+      self.distance:Show()
+    end
+    self.frame:SetHeight(self.minimized and StepFrame.MINIMIZED_HEIGHT or StepFrame.HEIGHT)
+    self.minimize:SetText(self.minimized and "+" or "-")
+    self:UpdateTitle()
   end
 
   function view:Show() self.frame:Show() end
   function view:Hide() self.frame:Hide() end
   function view:IsShown() return self.frame:IsShown() end
 
+  if minimized then
+    view:SetMinimized(true)
+  end
   return view
 end

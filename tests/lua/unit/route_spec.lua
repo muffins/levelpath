@@ -124,6 +124,135 @@ describe("Route", function()
     end)
   end)
 
+  describe("quest log cap (turn-in checkpoints)", function()
+    local function heldAlong(steps, held)
+      local peak = held
+      for _, s in ipairs(steps) do
+        if s.kind == "ACCEPT" then held = held + 1 elseif s.kind == "TURNIN" then held = held - 1 end
+        peak = math.max(peak, held)
+      end
+      return peak
+    end
+
+    it("without a cap, picks up everything at the giver first", function()
+      local steps = Route.Order(F.context(LP, { questLog = {} }), world, { 201, 202, 203 }, { zone = 406, x = 40, y = 60 })
+      assert.equal(3, heldAlong(steps, 0))
+    end)
+
+    it("with a full log, goes back to turn in before taking more quests", function()
+      local ctx = F.context(LP, { questLog = {} })
+      local steps, _, heldAtEnd = Route.Order(ctx, world, { 201, 202, 203 }, { zone = 406, x = 40, y = 60 },
+        { cap = 1, held = 0 })
+      assert.equal(1, heldAlong(steps, 0))
+      assert.equal(0, Route.CapViolations(steps, 1, 0))
+      assert.equal(0, heldAtEnd)
+      -- One quest at a time: accept, do it, turn in, then the next.
+      for i = 1, #steps, 3 do
+        assert.same({ "ACCEPT", "OBJECTIVE", "TURNIN" }, { steps[i].kind, steps[i + 1].kind, steps[i + 2].kind })
+      end
+    end)
+
+    it("counts quests already in the log against the cap", function()
+      local ctx = F.context(LP) -- 104 is in the log
+      local steps = Route.Order(ctx, world, { 104, 201 }, { zone = 17, x = 52, y = 31 }, { cap = 1, held = 1 })
+      assert.equal("TURNIN:104", steps[1].key) -- must free a slot before accepting 201
+      assert.equal(0, Route.CapViolations(steps, 1, 1))
+    end)
+
+    it("still builds a route when the log is already over the cap", function()
+      local ctx = F.context(LP, { questLog = {} })
+      local steps = Route.Order(ctx, world, { 201 }, { zone = 406, x = 40, y = 60 }, { cap = 1, held = 5 })
+      assert.equal(3, #steps)
+      assert.equal(1, Route.CapViolations(steps, 1, 5))
+    end)
+
+    it("Build passes the cap through both legs of the plan", function()
+      local plan = Route.Build(F.context(LP), world, profiles, {
+        currentZone = 17, targetZone = 406, quests = { 201, 202, 203 }, finishFirst = { 104 },
+        start = { zone = 17, x = 52, y = 31 }, hub = { zone = 406, x = 40, y = 60 }, logCap = 2,
+      }, { chainDepth = 0 })
+      assert.is_true(heldAlong(plan.steps, 1) <= 2)
+    end)
+  end)
+
+  describe("stops", function()
+    it("groups accepts at one giver, nearby objectives, and travel into stops", function()
+      local plan = Route.Build(F.context(LP), world, profiles, {
+        currentZone = 17, targetZone = 406, quests = { 201, 202 }, finishFirst = { 104 },
+        start = { zone = 17, x = 52, y = 31 }, grindRate = 3.9, hub = { zone = 406, x = 40, y = 60 },
+      }, { chainDepth = 0 })
+      local kinds = {}
+      for i, stop in ipairs(plan.stops) do kinds[i] = stop.kind end
+      assert.same({ "town", "travel", "town", "field", "town", "field", "town", "grind" }, kinds)
+      for i, s in ipairs(plan.steps) do
+        local stop = plan.stops[s.stop]
+        assert.is_true(i >= stop.first and i <= stop.last)
+      end
+      local accepts = plan.stops[3]
+      assert.same({ "ACCEPT:201", "ACCEPT:202" }, { plan.steps[accepts.first].key, plan.steps[accepts.last].key })
+    end)
+
+    it("splits steps of the same kind that are far apart", function()
+      local steps = {
+        { kind = "ACCEPT", key = "ACCEPT:1", quest = 1, point = { zone = 17, x = 10, y = 10 } },
+        { kind = "ACCEPT", key = "ACCEPT:2", quest = 2, point = { zone = 17, x = 11, y = 10 } }, -- 20 yards
+        { kind = "ACCEPT", key = "ACCEPT:3", quest = 3, point = { zone = 17, x = 60, y = 60 } },
+        { kind = "ACCEPT", key = "ACCEPT:4", quest = 4 }, -- no location: stays with the stop before
+      }
+      local stops = Route.Group(world, steps)
+      assert.equal(2, #stops)
+      assert.same({ 1, 2 }, { stops[1].first, stops[1].last })
+      assert.same({ 3, 4 }, { stops[2].first, stops[2].last })
+      assert.equal(2, steps[4].stop)
+    end)
+  end)
+
+  describe("saved routes", function()
+    local function good()
+      return { level = 26, zone = 406, skipped = {}, steps = {
+        { kind = "ACCEPT", key = "ACCEPT:202", quest = 202, point = { zone = 406, x = 40, y = 60 } },
+        { kind = "GRIND", key = "GRIND:27", untilLevel = 27 },
+      } }
+    end
+
+    it("accepts a route the planner made", function()
+      local plan = Route.Build(F.context(LP), world, profiles, {
+        currentZone = 17, targetZone = 406, quests = { 202 }, start = { zone = 17, x = 52, y = 31 }, grindRate = 1,
+      })
+      plan.skipped = {}
+      assert.is_true((Route.IsWellFormed(plan)))
+      assert.is_true((Route.IsWellFormed(good())))
+    end)
+
+    it("rejects anything the guide could trip over, with a reason", function()
+      local cases = {
+        function() return "nope" end,
+        function(r) r.steps = nil return r end,
+        function(r) r.level = "26" return r end,
+        function(r) r.skipped = 5 return r end,
+        function(r) r.steps[1].kind = "EXPLODE" return r end,
+        function(r) r.steps[1].key = nil return r end,
+        function(r) r.steps[1].quest = "202" return r end,
+        function(r) r.steps[1].point = { zone = 406, x = "40" } return r end,
+        function(r) r.steps[2].untilLevel = nil return r end,
+        function(r) r.steps[5] = r.steps[1] return r end, -- a hole: not a list
+      }
+      for i, break_ in ipairs(cases) do
+        local ok, reason = Route.IsWellFormed(break_(good()))
+        assert.is_false(ok, "case " .. i)
+        assert.is_string(reason)
+      end
+    end)
+  end)
+
+  it("expanding chains never touches the real completed list", function()
+    local ctx = F.context(LP)
+    local before = LP.Util.Count(ctx.completed)
+    Route.ExpandChains(ctx, world, profiles, 406, { 202 }, 0)
+    assert.equal(before, LP.Util.Count(ctx.completed))
+    assert.is_nil(ctx.completed[202])
+  end)
+
   describe("random worlds (property test, fixed seeds)", function()
     -- Small deterministic generator so failures reproduce exactly.
     local function rng(seed)
@@ -169,6 +298,16 @@ describe("Route", function()
           seen[s.key] = true
         end
         assert.is_true(cost <= Route.Cost(w, start, nn) + 1e-9)
+        assert.near(Route.Cost(w, start, best), cost, 1e-6) -- the fast scoring agrees with Cost
+
+        -- With a small log, the cap is never broken and the rules still hold.
+        local cap = 1 + rand(3)
+        local limits = { cap = cap, held = 0 }
+        local capped = Route.NearestNeighbor(w, start, steps, preds, nil, limits)
+        assert.equal(0, Route.CapViolations(capped, cap, 0))
+        local improvedCapped = Route.Improve(w, start, capped, preds, nil, nil, nil, limits)
+        assert.equal(0, Route.CapViolations(improvedCapped, cap, 0))
+        assert.is_true(Route.IsValid(improvedCapped, preds))
       end)
     end
   end)

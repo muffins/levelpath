@@ -47,6 +47,15 @@ function World.New(pack, geometry)
   return world
 end
 
+---Identifies the data a world was built from (source revision plus quest count), so a route saved
+---against an older data pack can be recognized and rebuilt instead of pointing at stale IDs.
+function World.PackId(world)
+  local meta = world.meta or {}
+  local source = type(meta.source) == "table" and meta.source.questiedb or nil
+  local counts = type(meta.counts) == "table" and meta.counts.quests or nil
+  return tostring(source or "unknown") .. ":" .. tostring(counts or #world.questIds)
+end
+
 ---Zone (area ID) for a UiMap ID such as ctx.mapId, or nil.
 function World.ZoneForMap(world, uiMapId)
   return uiMapId and world.zoneByUiMap[uiMapId] or nil

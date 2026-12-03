@@ -20,11 +20,28 @@ python tools/package.py             # dist/LevelPath-<version>.zip (reproducible
 
 Use the venv's Python (`.venv\Scripts\python` on Windows, `.venv/bin/python` on Linux).
 
+**Windows box notes:** the shell is PowerShell 7 with native *nix tools (busybox-w32, uutils coreutils/diffutils,
+ripgrep, fd, jq, less, gh via winget; `~/.config/powershell/nix-shell.ps1`). Git Bash/MSYS does not work here
+(system-wide mandatory ASLR breaks its fork emulation); don't try to fix that with ASLR exemptions. Bootstrap builds
+Lua with MSVC (found via vswhere). Claude Code's environment sets `NoDefaultCurrentDirectoryInExePath=1`, which breaks
+hererocks' `install.bat`: run the bootstrap from a normal terminal if it complains. Defender Controlled Folder Access
+blocks Claude from writing under `Documents\`. `--run-export` refuses a QuestieDB checkout that is not exactly
+`questiedb.ref` with a clean tree (`--allow-unpinned` overrides).
+
 ## Rules that keep the design intact
 
-- **Layering:** `Core/`, `Model/`, `Profiles/`, `Planner/` are pure Lua with no WoW API. Only `Adapters/`, `UI/StepFrame.lua`,
-  `App/` and `LevelPath.lua` touch the game, always through an injected `api` table (`_G` in game, a mock in tests).
-  `tests/lua/unit/architecture_guard_spec.lua` enforces this.
+- **Layering:** `Core/`, `Model/`, `Profiles/`, `Planner/` and `Format/` (text and display models, e.g. `Panel.lua`)
+  are pure Lua with no WoW API. Only `Adapters/`, `Integrations/` (optional addons such as TomTom), `UI/`, `App/` and
+  `LevelPath.lua` touch the game, always through an injected `api` table (`_G` in game, a mock in tests).
+  Pure code and adapters never reach into the running app (`LP.runtime`, `LP.App`, `LP.Guide`).
+  `tests/lua/unit/architecture_guard_spec.lua` enforces all of this.
+- **App:** `App/Runtime.lua` (refresh, context diff, data pack, zone planning), `App/Guide.lua` (route + frame),
+  `App/Commands.lua` (`/lp`). `LevelPath.lua` only wires events. Modules talk over the bus (`LP_CONTEXT_UPDATED`,
+  `LP_ZONES_UPDATED`, `LP_REPLAN_REQUESTED`), not by calling each other. Progress-only changes (objective counts,
+  XP) redraw the guide without re-scoring zones (`Context.Diff` / `Context.ChangesPlan`).
+- **SavedVariables** have a schema (`Store.SCHEMA_VERSION`); a format change needs a `Store.MIGRATIONS[n]` entry.
+  Saved routes are checked with `Route.IsWellFormed` and carry the data pack id they were planned from.
+- **Data pack schema:** `DataPack.SCHEMA` must equal `PACK_SCHEMA` in `pipeline/levelpath_pipeline/emit_lua.py`.
 - **No class/faction/race/spec names in `Planner/`.** Class behavior goes in `Profiles/Class/*` (built with
   `LP.ClassBase.Make`); every profile is checked by `tests/lua/contract/profile_contract_spec.lua`.
 - **Race masks exceed 32 bits** (Skyborne uses bits 32/33): use `LP.Util.HasBit`, never `bit.band`.
