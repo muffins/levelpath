@@ -51,6 +51,40 @@ def default_lua() -> str:
     return "lua"
 
 
+QUESTIEDB_REF = REPO_ROOT / "questiedb.ref"
+
+
+def pinned_ref(ref_file: Path = QUESTIEDB_REF) -> str | None:
+    try:
+        return ref_file.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def unpinned_reason(questiedb: Path, expected: str | None, runner=subprocess.run) -> str | None:
+    """Why the checkout is not the reviewed, pinned QuestieDB commit, or None when it is.
+
+    --run-export executes the checkout's own Lua code, so it should only run code we pinned: the
+    commit in questiedb.ref, with no local changes to tracked files.
+    """
+    if not expected:
+        return "questiedb.ref is missing or empty"
+
+    def git(*args):
+        return runner(["git", "-C", str(questiedb), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        head = git("rev-parse", "HEAD")
+        changed = git("status", "--porcelain", "--untracked-files=no")
+    except (OSError, subprocess.CalledProcessError):
+        return f"{questiedb} is not a git checkout"
+    if head != expected:
+        return f"QuestieDB is at {head}, but questiedb.ref pins {expected}"
+    if changed:
+        return "QuestieDB has local changes to tracked files:\n" + changed
+    return None
+
+
 def run_export(questiedb: Path, lua: str) -> None:
     cmd = [lua, "tools/export-forever.lua", "--include-authored"]
     print("+", " ".join(cmd), f"(in {questiedb})", flush=True)
@@ -60,6 +94,14 @@ def run_export(questiedb: Path, lua: str) -> None:
 def build(args) -> int:
     questiedb = Path(args.questiedb).resolve()
     if args.run_export:
+        reason = unpinned_reason(questiedb, pinned_ref())
+        if reason and not args.allow_unpinned:
+            print(f"error: refusing to run QuestieDB's exporter: {reason}\n"
+                  f"Check out the pinned commit (git -C {questiedb} checkout $(cat questiedb.ref)), "
+                  "or pass --allow-unpinned if you have reviewed this checkout.", file=sys.stderr)
+            return 2
+        if reason:
+            print(f"warning: running an unpinned QuestieDB exporter: {reason}", file=sys.stderr)
         run_export(questiedb, args.lua or default_lua())
     export_dir = Path(args.export_dir) if args.export_dir else questiedb / questiedb_export.EXPORT_SUBDIR
 
@@ -104,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--levels", type=parse_levels, default=None, help="quest level range, e.g. 20-40")
     b.add_argument("--out", default=str(REPO_ROOT / "build" / "addon"))
     b.add_argument("--run-export", action="store_true", help="run QuestieDB's exporter first")
+    b.add_argument("--allow-unpinned", action="store_true",
+                   help="let --run-export run a QuestieDB checkout that is not the commit in questiedb.ref")
     b.add_argument("--lua", help="Lua 5.1 executable for --run-export (default: the repo's .tools Lua)")
     b.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
