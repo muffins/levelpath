@@ -71,7 +71,7 @@ python tools/deploy.py             # copy addon/LevelPath* and build/addon/Level
 The AddOns folder is found in this order: `--addons-dir PATH`, the `LEVELPATH_ADDONS_DIR` environment
 variable, then the default:
 
-- Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`
+- Windows: `C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns`
 - Linux (Steam/Proton): `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`
 
 Deploy only writes folders named `LevelPath*` and never touches other addons.

@@ -26,4 +26,4 @@ src = ["pipeline", "tools", "tests/python"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["levelpath_pipeline", "conftest", "addons_dir", "deploy", "package"]
+known-first-party = ["levelpath_pipeline", "conftest", "addons_dir", "bootstrap", "deploy", "package"]

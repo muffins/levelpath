@@ -37,7 +37,7 @@ no unlockers, memory reading or simulated input. The addon only shows informatio
 | QuestieDB checkout | next to the repo, `../QuestieDB` (pinned commit in `questiedb.ref`) |
 | Release | `v0.4.0-rc1` pre-release with `LevelPath-0.4.0.zip` (built by the `package` workflow) |
 | Linux AddOns | `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns` (0.4.0 deployed there) |
-| Windows AddOns | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns` |
+| Windows AddOns | `C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns` |
 
 PRs: #1 milestone 3 (merged), #2 milestone 4 (merged), #3 Windows packaging + this handoff (open at the
 time of writing).

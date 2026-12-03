@@ -283,7 +283,7 @@ levelpath/
 
 | OS | Default AddOns folder |
 | --- | --- |
-| Windows | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns` |
+| Windows | `C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns` |
 | Linux (Steam, Proton) | `~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns` |
 
 The script stops with a clear error if the folder doesn't exist, only ever writes `LevelPath*` folders, and has a `--dry-run` mode that lists what it would copy.

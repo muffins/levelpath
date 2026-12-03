@@ -10,7 +10,7 @@ from addons_dir import (
 
 
 def test_windows_default():
-    assert default_addons_dir("win32") == r"C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns"
+    assert default_addons_dir("win32") == r"C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns"
 
 
 def test_linux_default_expands_home():

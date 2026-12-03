@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ENV_VAR = "LEVELPATH_ADDONS_DIR"
 
-WINDOWS_DEFAULT = r"C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns"
+WINDOWS_DEFAULT = r"C:\Program Files\Blizzard\World of Warcraft\_forever_\Interface\AddOns"
 # Steam (Proton) prefix for the WoW Forever install on Linux.
 LINUX_DEFAULT = (
     "~/.local/share/Steam/steamapps/compatdata/3356947353/pfx/drive_c/"
