@@ -11,7 +11,10 @@
 --   advice line
 --   status line                               [Replan] [Skip]
 --
--- The [-] button collapses the frame to its title bar (showing the current quest) without hiding it.
+-- The [-] button collapses the frame to its title bar (showing the current quest) without hiding it;
+-- the arrow and distance then move onto the title bar, so they stay in view:
+--
+--   LevelPath: Kobold Camp                312 yd (arrow) [+]
 -- Uses the WoW frame API through `api`.
 local _, LP = ...
 
@@ -23,6 +26,8 @@ StepFrame.HEIGHT = 250
 StepFrame.MINIMIZED_HEIGHT = 28
 StepFrame.LINES = LP.Panel.MAX_LINES
 StepFrame.ARROW_TEXTURE = "Interface\\Minimap\\MinimapArrow"
+StepFrame.ARROW_SIZE = 28
+StepFrame.MINI_ARROW_SIZE = 18
 
 -- Text colors per checklist state (r, g, b).
 StepFrame.COLORS = {
@@ -33,6 +38,8 @@ StepFrame.COLORS = {
 }
 
 local TEXT_WIDTH = StepFrame.WIDTH - 70
+-- Title width when minimized: room on the right for "1234 yd", the small arrow and the [+] button.
+local MINI_TITLE_WIDTH = TEXT_WIDTH - 60
 
 local function fontString(parent, font, wrap)
   local fs = parent:CreateFontString(nil, "OVERLAY", font)
@@ -143,11 +150,9 @@ function StepFrame.Create(api, handlers, saved, minimized)
 
   view.arrow = f:CreateTexture(nil, "ARTWORK")
   view.arrow:SetTexture(StepFrame.ARROW_TEXTURE)
-  view.arrow:SetSize(28, 28)
-  view.arrow:SetPoint("TOPRIGHT", -16, -30)
   view.arrow:Hide()
   view.distance = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  view.distance:SetPoint("TOP", view.arrow, "BOTTOM", 0, -2)
+  view.distance:Hide()
 
   view.skip = body(button(api, f, "Skip", 64, handlers.onSkip))
   view.skip:SetPoint("BOTTOMRIGHT", -8, 6)
@@ -192,20 +197,38 @@ function StepFrame.Create(api, handlers, saved, minimized)
     self.advice:SetText(text or "")
   end
 
-  ---Rotate the arrow by `turn` radians (counter-clockwise positive), or hide it when nil.
+  ---Place the arrow and distance: large under the [-] button, or small on the title bar when minimized.
+  function view:LayoutArrow()
+    self.arrow:ClearAllPoints()
+    self.distance:ClearAllPoints()
+    if self.minimized then
+      self.arrow:SetSize(StepFrame.MINI_ARROW_SIZE, StepFrame.MINI_ARROW_SIZE)
+      self.arrow:SetPoint("RIGHT", self.minimize, "LEFT", -6, 0)
+      self.distance:SetPoint("RIGHT", self.arrow, "LEFT", -4, 0)
+      self.title:SetWidth(MINI_TITLE_WIDTH)
+    else
+      self.arrow:SetSize(StepFrame.ARROW_SIZE, StepFrame.ARROW_SIZE)
+      self.arrow:SetPoint("TOPRIGHT", -16, -30)
+      self.distance:SetPoint("TOP", self.arrow, "BOTTOM", 0, -2)
+      self.title:SetWidth(TEXT_WIDTH)
+    end
+  end
+
+  ---Rotate the arrow by `turn` radians (counter-clockwise positive) and show the distance, or hide
+  ---both when nil. Shown whether or not the frame is minimized.
   function view:SetArrow(turn, yards)
     if turn == nil then
       self.arrowVisible = false
       self.arrow:Hide()
       self.distance:SetText("")
+      self.distance:Hide()
       return
     end
     self.arrowVisible = true
     self.arrow:SetRotation(turn)
     self.distance:SetText(math.floor(yards + 0.5) .. " yd")
-    if not self.minimized then
-      self.arrow:Show()
-    end
+    self.arrow:Show()
+    self.distance:Show()
   end
 
   function view:UpdateTitle()
@@ -225,12 +248,13 @@ function StepFrame.Create(api, handlers, saved, minimized)
     for i, strike in ipairs(self.strikes) do
       if self.minimized or self.lines[i].state ~= "done" then strike:Hide() else strike:Show() end
     end
-    if self.minimized or not self.arrowVisible then
-      self.arrow:Hide()
-      self.distance:Hide()
-    else
+    self:LayoutArrow()
+    if self.arrowVisible then
       self.arrow:Show()
       self.distance:Show()
+    else
+      self.arrow:Hide()
+      self.distance:Hide()
     end
     self.frame:SetHeight(self.minimized and StepFrame.MINIMIZED_HEIGHT or StepFrame.HEIGHT)
     self.minimize:SetText(self.minimized and "+" or "-")
@@ -241,6 +265,7 @@ function StepFrame.Create(api, handlers, saved, minimized)
   function view:Hide() self.frame:Hide() end
   function view:IsShown() return self.frame:IsShown() end
 
+  view:LayoutArrow()
   if minimized then
     view:SetMinimized(true)
   end

@@ -51,17 +51,71 @@ function Est.IsEventQuest(world, quest)
   return false
 end
 
----True when any kill target of the quest is an elite.
-function Est.HasEliteTarget(world, quest)
-  for _, list in ipairs({ quest.killNpcs or {}, quest.killCreditNpcs or {}, quest.itemNpcs or {} }) do
-    for _, id in ipairs(list) do
-      local npc = world.npcs[id]
-      if npc and ELITE_RANKS[npc.rank or 0] then
-        return true
-      end
+-- How a quest's objective lists combine: every kill target and every object to use is needed, but any
+-- one kill-credit NPC, and any one source of a quest item, will do.
+local function anyMatch(world, kind, ids, test)
+  local t = kind == "npc" and world.npcs or world.objects
+  for _, id in ipairs(ids or {}) do
+    local e = t[id]
+    if e and test(e) then
+      return true
     end
   end
   return false
+end
+
+---True when every known entity in the lists matches (and at least one is known).
+local function allMatch(world, lists, test)
+  local seen = false
+  for _, list in ipairs(lists) do
+    local t = list[1] == "npc" and world.npcs or world.objects
+    for _, id in ipairs(list[2] or {}) do
+      local e = t[id]
+      if e then
+        if not test(e) then
+          return false
+        end
+        seen = true
+      end
+    end
+  end
+  return seen
+end
+
+local function isElite(npc)
+  return ELITE_RANKS[npc.rank or 0] and true or false
+end
+
+---True when the quest needs an elite: an elite kill target, or kill credit / quest items that only
+---elites give.
+function Est.HasEliteTarget(world, quest)
+  if anyMatch(world, "npc", quest.killNpcs, isElite) then
+    return true
+  end
+  if allMatch(world, { { "npc", quest.killCreditNpcs } }, isElite) then
+    return true
+  end
+  return #(quest.itemObjects or {}) == 0 and allMatch(world, { { "npc", quest.itemNpcs } }, isElite)
+end
+
+---True when the quest's objectives can only be done inside a dungeon or other instance, even if it is
+---given outside: a kill target or object that stands inside one, or kill credit / quest items that are
+---only found inside one.
+function Est.NeedsInstance(world, quest)
+  -- Mobs inside instances usually have no map position in the data (the map hides it), only the
+  -- instance as their zone, so fall back to that.
+  local function inside(entity)
+    local zoneId = entity.center and entity.center.zone or entity.zoneId
+    local zone = zoneId and world.zones[zoneId]
+    return zone ~= nil and zone.instance and true or false
+  end
+  if anyMatch(world, "npc", quest.killNpcs, inside) or anyMatch(world, "object", quest.useObjects, inside) then
+    return true
+  end
+  if allMatch(world, { { "npc", quest.killCreditNpcs } }, inside) then
+    return true
+  end
+  return allMatch(world, { { "npc", quest.itemNpcs }, { "object", quest.itemObjects } }, inside)
 end
 
 ---Where the quest starts, where its objectives are, and where it ends.

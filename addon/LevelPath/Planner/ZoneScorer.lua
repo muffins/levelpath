@@ -44,13 +44,17 @@ function ZS.PlayerPoint(ctx, world)
   return { zone = zone, x = ctx.x or 50, y = ctx.y or 50 }
 end
 
----Should this quest be considered? Quests already in the log always are.
+---Should this quest be considered? Routes are for playing solo, so dungeon, group and elite quests are
+---left out, and so are quests well above your level, even when they are already in the log (dungeon
+---quests are often picked up in town). A finished quest in the log is always considered: its turn-in
+---is just a walk.
 ---@return boolean, string|nil reason
 function ZS.Consider(ctx, world, profiles, quest, o)
-  if ctx.questLog[quest.id] then
+  local entry = ctx.questLog[quest.id]
+  if entry and entry.complete then
     return true, nil
   end
-  if not LP.Eligibility.Check(ctx, quest) then
+  if not entry and not LP.Eligibility.Check(ctx, quest) then
     return false, ZS.SKIP.NOT_ELIGIBLE
   end
   if (quest.questLevel or 0) > ctx.level + o.maxLevelAbove then
@@ -60,7 +64,8 @@ function ZS.Consider(ctx, world, profiles, quest, o)
   if not zone or zone == 0 then
     return false, ZS.SKIP.NO_ZONE
   end
-  if quest.inInstance or (world.zones[zone] and world.zones[zone].instance) then
+  if quest.inInstance or (world.zones[zone] and world.zones[zone].instance)
+    or LP.QuestEstimate.NeedsInstance(world, quest) then
     return false, ZS.SKIP.INSTANCE
   end
   local soloQuest = { level = quest.questLevel, elite = LP.QuestEstimate.HasEliteTarget(world, quest) }
@@ -187,7 +192,7 @@ end
 function ZS.Rank(ctx, world, profiles, opts)
   local o = options(opts)
   o._merged = true
-  local byZone = ZS.Candidates(ctx, world, profiles, o)
+  local byZone, skipped = ZS.Candidates(ctx, world, profiles, o)
   local from = ZS.PlayerPoint(ctx, world)
   local ranking = {}
   for _, zone in ipairs(LP.Util.SortedKeys(byZone)) do
@@ -207,7 +212,20 @@ function ZS.Rank(ctx, world, profiles, opts)
     end
     return a.zone < b.zone
   end)
-  return ranking, byZone
+  return ranking, byZone, skipped
+end
+
+---Quests in the log that routes leave out because they need a group (dungeon or elite), sorted.
+---@param skipped table [questId] = reason, from Rank or Candidates
+function ZS.SkippedInLog(ctx, skipped)
+  local ids = {}
+  for id, reason in pairs(skipped or {}) do
+    if ctx.questLog[id] and (reason == ZS.SKIP.INSTANCE or reason == ZS.SKIP.NOT_SOLO) then
+      ids[#ids + 1] = id
+    end
+  end
+  table.sort(ids)
+  return ids
 end
 
 ---Stay or move? Compares the current zone with the best other zone.

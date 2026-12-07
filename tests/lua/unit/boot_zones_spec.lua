@@ -46,6 +46,25 @@ describe("zone advice in game", function()
     LP.Boot(api)
   end)
 
+  it("says once which quests in the log it will not route because they need a group", function()
+    api._char.quests[#api._char.quests + 1] = { id = 205, title = "Ogre Trouble", complete = false,
+      objectives = { { text = "Ogre Brute slain: 0/5", done = 0, need = 5, finished = false } } }
+    api.fire("PLAYER_LOGIN")
+    settle()
+    assert.same({ 205 }, LP.runtime.zones.skippedInLog)
+    local count = 0
+    for _, line in ipairs(api.printed) do
+      if line:find("Not routing 1 quest in your log that needs a group", 1, true) then count = count + 1 end
+    end
+    assert.equal(1, count)
+    api.slash("replan")
+    settle()
+    for _, line in ipairs(api.printed) do
+      if line:find("Not routing", 1, true) then count = count - 1 end
+    end
+    assert.equal(0, count) -- not repeated while nothing changed
+  end)
+
   it("plans after login without blocking, then announces the move once", function()
     api.fire("PLAYER_LOGIN")
     assert.is_nil(LP.runtime.zones) -- planning happens over the next frames

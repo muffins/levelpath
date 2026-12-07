@@ -1,4 +1,8 @@
 -- Text for route steps. Pure formatting: no WoW API, so it is unit-tested.
+--
+-- Locations read "at Crossroads (52, 31)", "in the Forgotten Pools (45, 38)" or
+-- "in central Stonetalon Mountains (40, 60)" (Format/Place.lua). Functions that write a location take
+-- an optional `places(point)` that returns the game's name for the area at a spot (Adapters/Places.lua).
 local _, LP = ...
 
 local StepFormat = {}
@@ -28,6 +32,49 @@ function StepFormat.Where(world, point, currentZone)
     return " (" .. LP.World.ZoneName(world, point.zone) .. " " .. coords .. ")"
   end
   return " (" .. coords .. ")"
+end
+
+---Place description and the coordinates that go with it ("(52, 31)", or "(Stonetalon Mountains 40, 60)"
+---in another zone unless the place already names the zone).
+local function placeAndCoords(world, point, currentZone, places)
+  local place = LP.Place.Describe(world, point, places and places(point) or nil)
+  local coords = floor(point.x + 0.5) .. ", " .. floor(point.y + 0.5)
+  if point.zone ~= currentZone and not place.namesZone then
+    coords = LP.World.ZoneName(world, point.zone) .. " " .. coords
+  end
+  return place, " (" .. coords .. ")"
+end
+
+---" at Crossroads (52, 31)", " in central Stonetalon Mountains (40, 60)", "" when unknown.
+function StepFormat.Location(world, point, currentZone, places)
+  if not point then
+    return ""
+  end
+  local place, coords = placeAndCoords(world, point, currentZone, places)
+  return " " .. place.phrase .. coords
+end
+
+---", Crossroads (52, 31)", ", near Crossroads (52, 40)": the place as a label after a name.
+function StepFormat.Label(world, point, currentZone, places)
+  if not point then
+    return ""
+  end
+  local place, coords = placeAndCoords(world, point, currentZone, places)
+  return ", " .. place.name .. coords
+end
+
+---Where a travel step goes: "Crossroads in The Barrens (52, 30)", or just the zone and coordinates.
+local function destination(world, step, currentZone, places)
+  local zoneName = LP.World.ZoneName(world, step.zone)
+  if not step.point then
+    return zoneName
+  end
+  local place = LP.Place.Describe(world, step.point, places and places(step.point) or nil)
+  local coords = " (" .. floor(step.point.x + 0.5) .. ", " .. floor(step.point.y + 0.5) .. ")"
+  if place.namesZone or step.point.zone ~= step.zone then
+    return zoneName .. (step.point.zone == step.zone and coords or StepFormat.Where(world, step.point, currentZone))
+  end
+  return place.name:gsub("^the ", "The ") .. " in " .. zoneName .. coords
 end
 
 local function objectiveText(ctx, world, quest)
@@ -65,9 +112,10 @@ local function objectiveText(ctx, world, quest)
 end
 
 ---One line describing a step.
-function StepFormat.Text(step, ctx, world)
+---@param places fun(point): string|nil optional area names from the game
+function StepFormat.Text(step, ctx, world, places)
   local currentZone = LP.World.ZoneForMap(world, ctx.mapId)
-  local where = StepFormat.Where(world, step.point, currentZone)
+  local where = StepFormat.Location(world, step.point, currentZone, places)
   if step.kind == K.ACCEPT then
     local who = entityName(world, step.targetKind, step.targetId)
     return "Accept " .. questName(world, step.quest) .. (who and (" from " .. who) or "") .. where
@@ -78,7 +126,7 @@ function StepFormat.Text(step, ctx, world)
     local who = entityName(world, step.targetKind, step.targetId)
     return "Turn in " .. questName(world, step.quest) .. (who and (" to " .. who) or "") .. where
   elseif step.kind == K.GOTO then
-    return "Travel to " .. LP.World.ZoneName(world, step.zone) .. where
+    return "Travel to " .. destination(world, step, currentZone, places)
   elseif step.kind == K.GRIND and step.gate then
     return "Reach level " .. step.untilLevel .. " for the next quests" .. where
   elseif step.kind == K.GRIND then
@@ -102,9 +150,10 @@ function StepFormat.Title(step, world)
 end
 
 ---The plain instruction under the heading: what to do and where, without repeating the title.
-function StepFormat.Instruction(step, ctx, world)
+---@param places fun(point): string|nil optional area names from the game
+function StepFormat.Instruction(step, ctx, world, places)
   local currentZone = LP.World.ZoneForMap(world, ctx.mapId)
-  local where = StepFormat.Where(world, step.point, currentZone)
+  local where = StepFormat.Location(world, step.point, currentZone, places)
   if step.kind == K.ACCEPT then
     local who = entityName(world, step.targetKind, step.targetId)
     return "Accept the quest" .. (who and (" from " .. who) or "") .. where .. "."
@@ -116,11 +165,11 @@ function StepFormat.Instruction(step, ctx, world)
     local who = entityName(world, step.targetKind, step.targetId)
     return "Turn it in" .. (who and (" to " .. who) or "") .. where .. "."
   elseif step.kind == K.GOTO then
-    return "Head to " .. LP.World.ZoneName(world, step.zone) .. where .. "."
+    return "Head to " .. destination(world, step, currentZone, places) .. "."
   elseif step.kind == K.GRIND and step.gate then
     return "The next quests need level " .. step.untilLevel .. ". Kill mobs nearby until you get there."
   elseif step.kind == K.GRIND then
-    return "Kill mobs" .. (step.point and (" around" .. where) or "") .. " until you reach level "
+    return "Kill mobs" .. where .. " until you reach level "
       .. step.untilLevel .. "."
   end
   return ""

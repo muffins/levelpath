@@ -54,6 +54,13 @@ describe("route guide in game", function()
       return true
     end
     api.CreateVector2D = function(x, y) return { x = x, y = y } end
+    -- Flight points name the towns (Adapters/Places.lua).
+    api.C_TaxiMap = { GetTaxiNodesForMap = function(uiMapId)
+      if uiMapId == 1413 then
+        return { { name = "Crossroads, The Barrens", position = { x = 0.52, y = 0.30 } } }
+      end
+      return {}
+    end }
     api.C_Map.GetWorldPosFromMapPos = function(uiMapId, v)
       for zone, g in pairs(F.geometry()) do
         if F.pack().zones[zone].uiMapId == uiMapId then
@@ -83,8 +90,8 @@ describe("route guide in game", function()
     assert.is_table(LP.runtime.route)
     assert.equal(406, LP.runtime.route.zone)
     assert.equal("Harpy Raiders Again", heading())
-    assert.equal("Turn it in to Barrens Giver (52, 31).", view().instruction:GetText())
-    assert.equal("At Barrens Giver (52, 31)", view().section:GetText())
+    assert.equal("Turn it in to Barrens Giver at Crossroads (52, 31).", view().instruction:GetText())
+    assert.equal("At Barrens Giver, Crossroads (52, 31)", view().section:GetText())
     local lines = lineTexts()
     assert.equal("Turn in Harpy Raiders Again", lines[1])
     assert.equal("current", view().lines[1].state)
@@ -100,7 +107,7 @@ describe("route guide in game", function()
     settle()
     arriveInStonetalon({ { id = 201, title = "Harpies of Stonetalon", complete = false,
                            objectives = { { text = "Harpy slain: 0/8", done = 0, need = 8, finished = false } } } })
-    assert.equal("At Stonetalon Giver (40, 60)", view().section:GetText())
+    assert.equal("At Stonetalon Giver, central Stonetalon Mountains (40, 60)", view().section:GetText())
     local first, second = view().lines[1], view().lines[2]
     assert.equal("Accept Harpies of Stonetalon", first:GetText())
     assert.equal("done", first.state)
@@ -311,7 +318,7 @@ describe("route guide in game", function()
     assert.matches("%d+ yd", view().distance:GetText())
   end)
 
-  it("does not update the arrow while minimized", function()
+  it("keeps the arrow and distance updated while minimized", function()
     api.fire("PLAYER_LOGIN")
     settle()
     view().minimize:Click()
@@ -320,7 +327,10 @@ describe("route guide in game", function()
     api._char.map = { id = 1413, x = 0.40, y = 0.31 }
     refresh()
     settle(20)
-    assert.is_false(view().arrow.shown)
+    assert.is_true(view().arrow.shown)
+    assert.is_number(view().arrow.rotation)
+    assert.matches("^%d+ yd$", view().distance:GetText())
+    assert.is_true(view().distance.shown)
   end)
 
   it("uses TomTom instead of the built-in arrow when installed", function()

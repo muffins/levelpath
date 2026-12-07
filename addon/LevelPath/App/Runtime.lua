@@ -63,6 +63,7 @@ function App.EnsureWorld(rt, ctx)
   end
   rt.worldError = nil
   rt.world = LP.World.New(pack, LP.Geometry.Measure(rt.api, pack.zones or {}))
+  rt.world.towns = LP.Places.Towns(rt.api, pack.zones or {})
   return rt.world
 end
 
@@ -82,12 +83,22 @@ function App.PlanZones(rt, ctx)
   rt.rescoreRequested = false
   local profiles = App.ProfilesFor(ctx)
   rt.scheduler:Run("zones", function(checkpoint)
-    local ranking, byZone = LP.ZoneScorer.Rank(ctx, world, profiles, { checkpoint = checkpoint })
-    return { ranking = ranking, byZone = byZone }
+    local ranking, byZone, skipped = LP.ZoneScorer.Rank(ctx, world, profiles, { checkpoint = checkpoint })
+    return { ranking = ranking, byZone = byZone, skippedInLog = LP.ZoneScorer.SkippedInLog(ctx, skipped) }
   end, function(result)
     local currentZone = LP.World.ZoneForMap(world, ctx.mapId)
     local advice = LP.ZoneScorer.Advise(result.ranking, result.byZone, currentZone)
-    rt.zones = { ranking = result.ranking, advice = advice, currentZone = currentZone, ctx = ctx }
+    rt.zones = { ranking = result.ranking, advice = advice, currentZone = currentZone, ctx = ctx,
+                 skippedInLog = result.skippedInLog }
+    -- Say once (per change) which quests in the log the route leaves out, so they are not a mystery.
+    local skippedKey = table.concat(result.skippedInLog, ",")
+    if skippedKey ~= (rt.lastSkippedKey or "") then
+      rt.lastSkippedKey = skippedKey
+      local line = LP.ZoneReport.SkippedLine(world, result.skippedInLog)
+      if line then
+        App.Print(rt, line)
+      end
+    end
     local key = LP.ZoneReport.AdviceKey(advice)
     if key ~= rt.lastAdviceKey then
       rt.lastAdviceKey = key

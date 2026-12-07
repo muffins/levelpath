@@ -24,6 +24,7 @@ function World.New(pack, geometry)
     meta = pack.meta or {},
     geometry = geometry or {},
     zoneByUiMap = {},
+    towns = {}, -- [areaId] = {{name, x, y}}: set in game from flight points (Adapters/Places.lua)
     questIds = LP.Util.SortedKeys(pack.quests),
   }
   for areaId, zone in pairs(world.zones) do

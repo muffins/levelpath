@@ -84,8 +84,15 @@ function F.geometry()
   }
 end
 
-function F.world(LP, geometry)
-  return LP.World.New(F.pack(), geometry or F.geometry())
+-- Towns (from flight points in game): one in the Barrens, none in the other zones.
+function F.towns()
+  return { [17] = { { name = "Crossroads", x = 52, y = 30 } } }
+end
+
+function F.world(LP, geometry, towns)
+  local world = LP.World.New(F.pack(), geometry or F.geometry())
+  world.towns = towns or F.towns()
+  return world
 end
 
 ---Level 26 Tauren Protection warrior in the Barrens with quest 104 complete in the log.

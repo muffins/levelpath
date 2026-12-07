@@ -35,8 +35,8 @@ describe("Panel", function()
     local m = Panel.Build(route, ctx(), world)
     assert.is_false(m.finished)
     assert.equal("Harpy Raiders Again", m.heading)
-    assert.equal("Turn it in to Barrens Giver (52, 31).", m.instruction)
-    assert.equal("At Barrens Giver (52, 31)", m.section)
+    assert.equal("Turn it in to Barrens Giver at Crossroads (52, 31).", m.instruction)
+    assert.equal("At Barrens Giver, Crossroads (52, 31)", m.section)
     assert.equal("TURNIN:104", m.current.key)
   end)
 
@@ -47,9 +47,9 @@ describe("Panel", function()
     assert.same({
       "Turn in Harpy Raiders Again",
       "Then: Travel to Stonetalon Mountains",
-      "Then: accept 2 at Stonetalon Giver (Stonetalon Mountains 40, 60)",
+      "Then: accept 2 at Stonetalon Giver, central Stonetalon Mountains (40, 60)",
       "Then: Harpies of Stonetalon",
-      "Then: turn in 1 at Stonetalon Giver (Stonetalon Mountains 40, 60)",
+      "Then: turn in 1 at Stonetalon Giver, central Stonetalon Mountains (40, 60)",
       "Then: Kobold Camp",
     }, texts(m))
     assert.same({ "current", "next", "next", "next", "next", "next" }, states(m))
@@ -60,7 +60,7 @@ describe("Panel", function()
                     questLog = { [201] = { complete = false, objectives = { { done = 0, need = 8 } } } } })
     local m = Panel.Build(route, c, world)
     assert.equal("Kobold Camp", m.heading)
-    assert.equal("Accept the quest from Stonetalon Giver (40, 60).", m.instruction)
+    assert.equal("Accept the quest from Stonetalon Giver in central Stonetalon Mountains (40, 60).", m.instruction)
     assert.same({ "Accept Harpies of Stonetalon", "Accept Kobold Camp" }, { m.lines[1].text, m.lines[2].text })
     assert.same({ "done", "current" }, { m.lines[1].state, m.lines[2].state })
   end)
@@ -76,7 +76,7 @@ describe("Panel", function()
       [201] = { complete = false, objectives = { { done = 3, need = 8 } } },
       [202] = { complete = false, objectives = { { done = 0, need = 8 } } } } })
     local m = Panel.Build(route, c, world)
-    assert.matches("^Objectives around %(", m.section)
+    assert.matches("^Objectives in central Stonetalon Mountains %(", m.section)
     assert.matches("^Kill ", m.instruction)
     assert.matches("%[%d/8%]", m.instruction)
     local done = ctx({ completed = { [104] = true, [201] = true, [202] = true }, mapId = 1442, questLog = {} })

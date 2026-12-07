@@ -28,8 +28,13 @@ local function entityName(world, kind, id)
   return e and e.name or nil
 end
 
-local function where(world, ctx, point)
-  return LP.StepFormat.Where(world, point, LP.World.ZoneForMap(world, ctx.mapId))
+-- `places` (optional) gives the game's area names; see Format/StepFormat.lua.
+local function label(world, ctx, point, places)
+  return LP.StepFormat.Label(world, point, LP.World.ZoneForMap(world, ctx.mapId), places)
+end
+
+local function location(world, ctx, point, places)
+  return LP.StepFormat.Location(world, point, LP.World.ZoneForMap(world, ctx.mapId), places)
 end
 
 ---The step a town stop is named after: the first one with a known NPC or object.
@@ -43,18 +48,18 @@ local function stopNpcName(world, steps, stop)
   return nil
 end
 
-local function sectionTitle(world, ctx, steps, stop)
+local function sectionTitle(world, ctx, steps, stop, places)
   if stop.kind == STOP.TOWN then
     local who = stopNpcName(world, steps, stop)
-    return (who and ("At " .. who) or "Quest stop") .. where(world, ctx, stop.point)
+    return (who and ("At " .. who) or "Quest stop") .. label(world, ctx, stop.point, places)
   elseif stop.kind == STOP.FIELD then
-    return "Objectives around" .. (stop.point and where(world, ctx, stop.point) or " the area")
+    return "Objectives" .. (stop.point and location(world, ctx, stop.point, places) or " around the area")
   end
   return nil
 end
 
 ---One line summing up a later stop: "Then: turn in 2, accept 1 at Barrens Giver (52, 31)".
-local function stopSummary(world, ctx, steps, stop, done)
+local function stopSummary(world, ctx, steps, stop, done, places)
   if stop.kind == STOP.TOWN then
     local turnins, accepts = 0, 0
     for i = stop.first, stop.last do
@@ -67,7 +72,8 @@ local function stopSummary(world, ctx, steps, stop, done)
     local parts = {}
     if turnins > 0 then parts[#parts + 1] = "turn in " .. turnins end
     if accepts > 0 then parts[#parts + 1] = "accept " .. accepts end
-    return "Then: " .. table.concat(parts, ", ") .. (who and (" at " .. who) or "") .. where(world, ctx, stop.point)
+    return "Then: " .. table.concat(parts, ", ") .. (who and (" at " .. who) or "")
+      .. label(world, ctx, stop.point, places)
   elseif stop.kind == STOP.FIELD then
     local names = {}
     for i = stop.first, stop.last do
@@ -91,8 +97,9 @@ end
 
 ---Build the panel model for a route (route.stops is filled in when a saved route predates stops).
 ---@param maxLines number|nil
+---@param places fun(point): string|nil optional area names from the game
 ---@return table {finished, heading, instruction, section, lines, current}
-function Panel.Build(route, ctx, world, maxLines)
+function Panel.Build(route, ctx, world, maxLines, places)
   maxLines = maxLines or Panel.MAX_LINES
   local steps = route.steps
   local stops = route.stops
@@ -123,7 +130,7 @@ function Panel.Build(route, ctx, world, maxLines)
       break
     end
     if not stopFinished(stops[n], done) then
-      lines[#lines + 1] = { text = stopSummary(world, ctx, steps, stops[n], done), state = S.NEXT }
+      lines[#lines + 1] = { text = stopSummary(world, ctx, steps, stops[n], done, places), state = S.NEXT }
     end
   end
 
@@ -131,8 +138,8 @@ function Panel.Build(route, ctx, world, maxLines)
     finished = false,
     current = current,
     heading = LP.StepFormat.Title(current, world),
-    instruction = LP.StepFormat.Instruction(current, ctx, world),
-    section = sectionTitle(world, ctx, steps, stop),
+    instruction = LP.StepFormat.Instruction(current, ctx, world, places),
+    section = sectionTitle(world, ctx, steps, stop, places),
     lines = lines,
   }
 end

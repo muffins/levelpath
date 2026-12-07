@@ -44,7 +44,7 @@ local function printRoute(rt)
   end
   LP.App.Print(rt, "next steps in " .. LP.World.ZoneName(rt.world, rt.route.zone) .. ":")
   for i, step in ipairs(steps) do
-    rt.api.print("  " .. i .. ". " .. LP.StepFormat.Text(step, rt.ctx, rt.world))
+    rt.api.print("  " .. i .. ". " .. LP.StepFormat.Text(step, rt.ctx, rt.world, LP.Guide.Places(rt)))
   end
 end
 
@@ -80,7 +80,8 @@ function Commands.Handle(rt, input)
     printRoute(rt)
   elseif cmd == "skip" then
     local skipped = LP.Guide.Skip(rt)
-    LP.App.Print(rt, skipped and ("skipped: " .. LP.StepFormat.Text(skipped, rt.ctx, rt.world)) or "nothing to skip.")
+    LP.App.Print(rt, skipped and ("skipped: " .. LP.StepFormat.Text(skipped, rt.ctx, rt.world, LP.Guide.Places(rt)))
+      or "nothing to skip.")
   elseif cmd == "replan" then
     LP.App.Print(rt, "planning a new route...")
     LP.Guide.Replan(rt)

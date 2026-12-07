@@ -181,6 +181,22 @@ function Guide.View(rt)
   return rt.view
 end
 
+---Area names from the game for step text, remembered per spot (only names found are kept, so a spot
+---explored later gets its name then).
+function Guide.Places(rt)
+  rt.guide.areaNames = rt.guide.areaNames or {}
+  local cache = rt.guide.areaNames
+  return function(point)
+    local key = point.zone .. ":" .. math.floor(point.x) .. ":" .. math.floor(point.y)
+    local name = cache[key]
+    if name == nil and rt.world then
+      name = LP.Places.AreaAt(rt.api, rt.world, point)
+      cache[key] = name
+    end
+    return name
+  end
+end
+
 local function statusLine(rt, ctx)
   local text = "Level " .. ctx.level
   local route, zones = rt.route, rt.zones
@@ -217,14 +233,15 @@ function Guide.Render(rt, ctx)
     rt.guide.current = nil
     return
   end
-  local model = LP.Panel.Build(rt.route, ctx, world)
+  local places = Guide.Places(rt)
+  local model = LP.Panel.Build(rt.route, ctx, world, nil, places)
   local current = model.current
   rt.guide.current = current
   view:SetPanel(model)
   view:SetStatus(statusLine(rt, ctx))
   view:SetAdvice(rt.zones and LP.ZoneReport.AdviceLine(rt.zones.advice, world) or nil)
 
-  local title = current and LP.StepFormat.Text(current, ctx, world) or nil
+  local title = current and LP.StepFormat.Text(current, ctx, world, places) or nil
   rt.guide.usingTomTom = current and current.point and rt.guide.waypoint:Set(world, current.point, title) or false
   if not rt.guide.usingTomTom then
     rt.guide.waypoint:Clear()
@@ -258,11 +275,11 @@ function Guide.RequestReplan(rt)
   rt.rescoreRequested = true
 end
 
----Per-frame update of the built-in arrow (throttled). Not used while TomTom shows the waypoint.
+---Per-frame update of the built-in arrow (throttled), also while the frame is minimized. Not used
+---while TomTom shows the waypoint.
 function Guide.Tick(rt)
   local view, current, world = rt.view, rt.guide.current, rt.world
-  if not (view and world and current and current.point) or rt.guide.usingTomTom or not view:IsShown()
-    or view.minimized then
+  if not (view and world and current and current.point) or rt.guide.usingTomTom or not view:IsShown() then
     return
   end
   local now = rt.api.debugprofilestop()
