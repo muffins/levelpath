@@ -6,10 +6,11 @@ from levelpath_pipeline.model import (
     quest_available_to_faction,
     select_pack,
     spawn_center,
+    zone_name,
 )
 from levelpath_pipeline.questiedb_export import load_export_dir
 from levelpath_pipeline.questxp import load_questxp
-from levelpath_pipeline.zones import load_zones
+from levelpath_pipeline.zones import ZoneData, load_zones
 
 
 def dataset(questiedb):
@@ -109,7 +110,18 @@ def test_annotate_builds_the_zone_table(questiedb):
     zones = dataset(questiedb).zones
     assert zones[17] == {"id": 17, "uiMapId": 1413, "name": "The Barrens", "instance": False}
     assert zones[718]["instance"] is True
+    assert zones[718]["name"] == "Wailing Caverns"  # not "Referenced dungeon area 718"
     assert 380 not in zones  # sub-zones are folded into their parent
+
+
+def test_zone_names_drop_arrows_and_name_dungeons():
+    zones = ZoneData(names={1: "The Shaper's Terrace -> Un'Goro Crater", 718: "Referenced dungeon area",
+                            17: "The Barrens"}, instances={718: "Wailing Caverns", 999: "Deep Dungeon"})
+    assert zone_name(zones, 1) == "The Shaper's Terrace"
+    assert zone_name(zones, 718) == "Wailing Caverns"
+    assert zone_name(zones, 999) == "Deep Dungeon"  # no area->UiMap name at all
+    assert zone_name(zones, 17) == "The Barrens"
+    assert zone_name(zones, 5) is None
 
 
 def test_select_pack_keeps_only_used_zones(questiedb):

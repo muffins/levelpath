@@ -29,6 +29,9 @@ Milestones 1–4: skeleton and tests, data pipeline, zone advice, and step-by-st
 - **Commands**: `/lp` status, `/lp route` next steps, `/lp skip`, `/lp replan`, `/lp show`, `/lp hide`,
   `/lp min` collapse/expand, `/lp zones` zone ranking, `/lp dump [label]` save context for tests,
   `/lp dump clear`, `/lp spec arms|fury|prot|auto`.
+- **Places and solo play** (0.5.1): step text names the town or area ("from X at Crossroads (52, 31)"); the
+  arrow and distance stay on the title bar when the frame is minimized; dungeon and elite quests are never
+  routed, even ones already in your log (a chat line lists them), except to turn in finished ones.
 - **Not yet**: auto-accept/turn-in in quest dialogs, flight paths and hearthstone in routes, session
   XP/hour reports for tuning (milestones 5–6).
 - **Unverified in game**: the frame layout, the built-in arrow's direction convention (TomTom is the safe

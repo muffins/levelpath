@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: LevelPath
 ## Notes: Plans the most XP-per-hour route from your live character and tells you when to change zones.
-## Version: 0.5.0
+## Version: 0.5.1
 ## SavedVariables: LevelPathDB
 ## SavedVariablesPerCharacter: LevelPathCharDB
 ## OptionalDeps: Questie, TomTom
@@ -36,6 +36,7 @@ Planner\Progress.lua
 Format\ZoneReport.lua
 Format\StepFormat.lua
 Format\ArrowMath.lua
+Format\Place.lua
 Format\Panel.lua
 
 # UI: frames, drawn from Format models through the injected api table.
@@ -47,6 +48,7 @@ Adapters\ContextReader.lua
 Adapters\WowEvents.lua
 Adapters\DataPack.lua
 Adapters\Geometry.lua
+Adapters\Places.lua
 
 # Integrations: optional other addons (each one does nothing when its addon is missing).
 Integrations\TomTom.lua

@@ -235,10 +235,22 @@ def annotate(data: Dataset, zones) -> Dataset:
         if entity.get("center"):
             used.add(entity["center"]["zone"])
     data.zones = {
-        z: {"id": z, "uiMapId": zones.ui_map.get(z, 0), "name": zones.names.get(z), "instance": zones.is_instance(z)}
+        z: {"id": z, "uiMapId": zones.ui_map.get(z, 0), "name": zone_name(zones, z), "instance": zones.is_instance(z)}
         for z in sorted(used)
     }
     return data
+
+
+def zone_name(zones, area_id: int) -> str | None:
+    """A zone's display name. QuestieDB's area->UiMap comments label dungeons "Referenced dungeon area"
+    and some sub-zones "Sub-zone -> Zone", so dungeons take their name from dungeons.lua and the
+    arrow form keeps the part before the arrow."""
+    name = zones.names.get(area_id)
+    if name and " -> " in name:
+        name = name.split(" -> ", 1)[0].strip()
+    if zones.is_instance(area_id) and (not name or name.startswith("Referenced dungeon area")):
+        name = zones.instances.get(area_id) or zones.instances.get(zones.parent(area_id)) or name
+    return name or None
 
 
 def build_dataset(tables: Mapping, questxp: Mapping[int, tuple[int, int]]) -> Dataset:

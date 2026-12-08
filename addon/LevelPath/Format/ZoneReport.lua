@@ -68,6 +68,17 @@ function ZoneReport.AdviceLine(advice, world)
   return line
 end
 
+---A chat line about quests in the log that routes leave out, or nil when there are none.
+---@param ids number[] from ZoneScorer.SkippedInLog
+function ZoneReport.SkippedLine(world, ids)
+  if not ids or #ids == 0 then
+    return nil
+  end
+  local one = #ids == 1
+  return string.format("Not routing %d %s in your log that %s a group (dungeon or elite): %s.", #ids,
+    one and "quest" or "quests", one and "needs" or "need", questNames(world, ids, 3))
+end
+
 ---Identifies a recommendation, so the same advice is not announced twice.
 function ZoneReport.AdviceKey(advice)
   if not advice or advice.action ~= "move" then

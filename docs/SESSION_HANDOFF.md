@@ -53,7 +53,7 @@ Real Horde pack from QuestieDB `8c4574e`: 3962 quests, 3747 NPCs, 785 objects, 9
 about 2.6 MB, 0 errors, ~1925 warnings (mostly: prerequisites pointing at non-Horde quests, NPCs without
 spawns, ~930 quests whose collect items have no located source).
 
-**Addon (`addon/LevelPath/`, interface 16001, version 0.5.0)**
+**Addon (`addon/LevelPath/`, interface 16001, version 0.5.1)**
 
 | Layer | Modules |
 |---|---|
@@ -83,6 +83,22 @@ re-score zones (`Context.Diff`), `QUEST_LOG_UPDATE`/`PLAYER_XP_UPDATE`/`PLAYER_E
 SavedVariables schema 2 (drops 0.4 routes), pack id on routes, data pack validation, faster `Route.Improve`
 (distance matrix, in-place scoring), CI actions pinned by SHA with a write token only in the release job,
 `--run-export` refusing an unpinned QuestieDB (`--allow-unpinned`), native-tools Windows setup.
+
+**0.5.1 (feedback round 2, branch `guide-feedback-2`)**:
+- Arrow and distance stay visible when the frame is minimized (small, on the title bar).
+- Step text names places: "Accept the quest from X at Crossroads (52, 31)", "Kill Raptor in the Forgotten
+  Pools (45, 38)", "... in central Stonetalon Mountains (40, 60)". `Format/Place.lua` (pure) words it from, in
+  order: the game's explored-area name at the spot, the nearest town (`world.towns`, flight points read by
+  `Adapters/Places.lua`), the part of the zone. Both client APIs (`C_TaxiMap.GetTaxiNodesForMap`,
+  `C_MapExplorationInfo.GetExploredAreaIDsAtPosition`) are UNVERIFIED on Forever and fall back cleanly.
+- Solo filter: dungeon, elite and far-too-high quests are no longer routed when they are already in the log
+  (dungeon quests picked up in town were being routed); a finished one is still turned in. Quests given
+  outside whose kill targets/objects are inside an instance count as dungeon quests; quest items count as
+  elite-only when every source is elite. A chat line names the quests in the log that are left out.
+- Pipeline: dungeon zones are named from `dungeons.lua` (were "Referenced dungeon area"), and
+  "Sub-zone -> Zone" names keep the sub-zone (rebuild the pack to pick this up).
+- Local testing without the native toolchain: the busted/luacheck suites also run under `lupa` (PyPI's
+  bundled Lua 5.1) with small shims; that harness lives outside the repo.
 
 **Tooling**: bootstrap, test runner (with `--watch`), deploy, package; CI (`ci.yml`, Ubuntu + Windows),
 release packaging (`package.yml`).
@@ -117,6 +133,8 @@ green on Ubuntu and Windows CI.
 - **Step frame layout/fonts**: only tested with mocks.
 - **Talent API layout on Forever**: both known `GetTalentTabInfo` layouts are handled; `/lp spec` overrides.
 - **Has not run in the real game client yet.** First in-game test was about to happen at handoff.
+- **Place-name APIs on Forever** (0.5.1): flight points per map and explored-area names; check that the step
+  text shows towns ("at Crossroads") and area names in game.
 
 ## 6. Design decisions and why
 
